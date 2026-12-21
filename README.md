@@ -56,7 +56,7 @@ Keyboard, mouse and gamepad all work. Every menu can be clicked with the mouse.
 | Shift | B | Dash (you're invincible while dashing) |
 | X | X | Bomb: screen-clearing shockwave |
 | C | Y | OVERDRIVE (when the meter is full) |
-| ↓ / S | LB | Hyperspace |
+| ↓ / S | LB | Hyperspace (becomes the Wormhole at pilot level 10) |
 | P / Esc | Start | Pause |
 | F2 / F11 / M | | CRT filter / fullscreen / mute |
 
@@ -108,6 +108,17 @@ Leave it alone for a few seconds and an attract-mode demo plays itself.
 | Daily Grind | Score 10,000 in a Daily Challenge | 250 shards |
 | Overdriven | Trigger Overdrive 10 times | 150 shards |
 | Hoarder | Earn 5,000 shards in total | Diamond skin |
+
+### Pilot levels and the Wormhole Drive
+Every point you score also counts as XP, and XP carries over between runs. Your pilot level and
+progress bar sit in the top-left of the title screen, and the game over screen tells you when you
+level up.
+- **Level 10, Wormhole Drive:** the hyperspace button stops being a random teleport. Instead it
+  tears a wormhole open and drops you 380 pixels straight ahead of your nose (wrapping around the
+  screen), with swirling portals at both ends, a "WORMHOLE!" callout and its own sound. Coming out
+  of the exit sends a blast that shatters small rocks, cracks big ones, hurts saucers and bosses
+  and wipes out enemy bullets. You're invincible for a moment after you come out. 4 second recharge.
+- **Level 20, Wormhole Drive Mk II:** a bigger exit blast that hits harder, and a 2.5 second recharge.
 
 ### Settings
 Fullscreen or windowed, window size (720p up to 1440p), music and sound volume, CRT filter,
@@ -225,7 +236,7 @@ to the `.exe` too (including `sfml-audio-3.dll`, which the original didn't need)
 ### Testing flags
 `--wave N` starts on wave N (5, 10 and 15 are bosses), `--demo` starts an autopilot run,
 `--mutator N` forces a mutator (1 to 10), `--lives N`, `--hangar 0|1` opens the Hangar, `--mute`,
-`--players 2` (co-op), `--mode 0|1|2` (arcade, boss rush, daily), `--bot` (a real run flown by
+`--players 2` (co-op), `--level N` (pretend you're pilot level N), `--mode 0|1|2` (arcade, boss rush, daily), `--bot` (a real run flown by
 the autopilot, so saves and achievements count), `--screen settings|achievements`.
 
 ---

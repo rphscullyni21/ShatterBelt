@@ -32,6 +32,7 @@ Game::Game(const Options& opt) : m_opt(opt) {
 
     loadSettings();
     loadSave();
+    if (m_opt.level > 0) m_save.xp = std::max(m_save.xp, xpForLevel(m_opt.level));
     if (m_set.fullscreen || m_set.res != 0) applySettings(true);
     applySettings(false);
     setupPost();
@@ -109,7 +110,8 @@ void Game::newRun(bool demo) {
     m_pickups.clear(); m_popups.clear(); m_blasts.clear(); m_boss.reset();
     m_score = 0; m_nextLife = EXTRA_LIFE_EVERY;
     m_lives = m_opt.lives + up(Upg::Hull) + (m_nPlayers == 2 ? 1 : 0) + (m_mode == Mode::BossRush ? 2 : 0); m_bombs = START_BOMBS + up(Upg::BombBay);
-    m_shards.clear(); m_runShards = 0; m_banked = false;
+    m_shards.clear(); m_runShards = 0; m_banked = false; m_portals.clear();
+    m_levelBefore = pilotLevel();
     m_combo = m_bestCombo = m_kills = m_lastShout = 0;
     m_comboT = m_meter = 0.f;
     m_weapon = Weapon::Blaster; m_weaponT = 0.f;
@@ -130,6 +132,7 @@ void Game::toTitle() {
     m_idleT = 0.f;
     m_muts = 0;
     m_boss.reset();
+    m_portals.clear();
     m_ufos.clear();
     m_holes.clear();
     m_pickups.clear();
@@ -468,6 +471,7 @@ void Game::updatePlaying(float dt) {
             m_boss.reset();
             m_ufos.clear();
             m_holes.clear();
+            m_portals.clear();
             std::erase_if(m_bullets, [](const Bullet& b) { return b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk; });
             m_audio.setLoop(Sfx::Laser, false);
             m_audio.setLoop(Sfx::Ufo, false);
@@ -644,7 +648,8 @@ void Game::updateShip(int p, float dt, const Input& in) {
     if (s.dashT > 0.f)   // afterimages
         m_parts.push_back({s.pos, {0, 0}, 0.25f, 0.25f, s.r, 1.f, 0, 0, sf::Color(120, 200, 255, 160), PType::Smoke, true});
 
-    if (in.hyper && s.hyperCd <= 0.f) {
+    if (in.hyper && s.hyperCd <= 0.f && pilotLevel() >= WORMHOLE_LEVEL) wormhole(p);
+    else if (in.hyper && s.hyperCd <= 0.f) {
         sparks(s.pos, 30, sf::Color(150, 220, 255), 300);
         for (int tries = 0; tries < 40; tries++) {
             sf::Vector2f p{frand(60, W - 60), frand(60, H - 60)};
@@ -1087,6 +1092,54 @@ void Game::blast(sf::Vector2f pos, float radius, bool hurtsShip, bool big) {
             if (m_ships[p].alive && len(m_ships[p].pos - pos) < radius * 0.55f) killShip(p);
 }
 
+// ======================================================================= wormhole
+// Unlocked at pilot level 10: the hyperspace button tears a hole in space and drops you
+// WORMHOLE_DIST ahead of your nose (wrapping round the screen), with a blast at the exit.
+
+int Game::pilotLevel() const {
+    int l = 1;
+    while (l < 99 && m_save.xp >= xpForLevel(l + 1)) l++;
+    return l;
+}
+
+void Game::wormhole(int p) {
+    Ship& s = m_ships[p];
+    bool mk2 = pilotLevel() >= WORMHOLE2_LEVEL;
+    sf::Vector2f from = s.pos;
+    sf::Vector2f to = s.pos + dir(s.angle) * WORMHOLE_DIST;
+    wrap(to, 0.f);
+    m_portals.push_back({from, 0.9f, 0.9f, false});
+    m_portals.push_back({to, 1.1f, 1.1f, true});
+    for (int i = 0; i < 40; i++) {   // streak of light along the jump
+        sf::Vector2f q = from + (to - from) * (i / 40.f);
+        if (len(to - from) > WORMHOLE_DIST + 10.f) q = from + dir(s.angle) * (WORMHOLE_DIST * i / 40.f);
+        m_parts.push_back({q, dir(s.angle) * 400.f, 0.3f, 0.3f, 3.f, 0.2f, 0, 0, hsv(285 - i * 2.5f, 0.7f, 1), PType::Glow});
+    }
+    s.pos = to;
+    s.vel = dir(s.angle) * std::min(len(s.vel), 260.f);
+    s.invuln = std::max(s.invuln, 1.0f);
+    s.hyperCd = mk2 ? 2.5f : 4.f;
+
+    float radius = mk2 ? 170.f : 110.f;
+    for (auto& r : m_rocks) {
+        if (r.dead || len(r.pos - to) > radius + r.r * 0.5f) continue;
+        if (r.size <= 2) killRock(r, to, true);
+        else damageRock(r, 3.f, to);
+    }
+    for (auto& u : m_ufos) if (len(u.pos - to) < radius) damageUfo(u, 3.f);
+    if (m_boss && len(m_boss->pos - to) < radius + m_boss->r) damageBoss(mk2 ? 6.f : 3.f, to);
+    for (auto& b : m_bullets)
+        if ((b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk) && len(b.pos - to) < radius * 1.3f) b.dead = true;
+
+    m_parts.push_back({to, {0, 0}, 0.45f, 0.45f, radius, 1, 0, 0, sf::Color(120, 240, 255), PType::Ring});
+    m_parts.push_back({to, {0, 0}, 0.3f, 0.3f, radius * 0.8f, 1, 0, 0, sf::Color(200, 140, 255), PType::Glow});
+    sparks(to, 60, sf::Color(150, 230, 255), 500);
+    popup(to + sf::Vector2f{0.f, -46.f}, mk2 ? "WORMHOLE MK II!" : "WORMHOLE!", hsv(m_time * 400.f, 0.6f, 1.f), 18, 1.1f);
+    m_audio.play(Sfx::Wormhole, 90.f);
+    m_aberr = std::max(m_aberr, 0.012f);
+    shake(0.3f);
+}
+
 // ======================================================================= bosses
 
 void Game::spawnBoss(int cycle) {
@@ -1518,6 +1571,17 @@ void Game::updateWorld(float dt, float wdt) {
     }
     std::erase_if(m_holes, [](const Singularity& h) { return h.life <= 0.f; });
 
+    // ---- wormhole portals (pure eye candy once the jump has happened)
+    for (auto& w : m_portals) {
+        w.life -= dt;
+        if (chance(0.7f)) {
+            float a = frand(0, 360), rr = frand(30, 70);
+            m_parts.push_back({w.pos + dir(a) * rr, dir(a + (w.exit ? -100.f : 100.f)) * rr * 2.f - dir(a) * rr * (w.exit ? -1.f : 1.f), 0.4f, 0.4f, frand(1.5f, 3.f), 1, 0, 0,
+                               w.exit ? hsv(185 + frand(-20, 20), 0.7f, 1) : hsv(285 + frand(-20, 20), 0.8f, 1), PType::Spark});
+        }
+    }
+    std::erase_if(m_portals, [](const Portal& w) { return w.life <= 0.f; });
+
     // ---- pickups
     for (auto& p : m_pickups) {
         p.t += dt;
@@ -1797,6 +1861,15 @@ void Game::bankShards() {
     m_shards.clear();
     m_save.shards += m_runShards;
     m_save.lifetimeShards += m_runShards;
+    int before = pilotLevel();
+    m_save.xp += m_score;
+    int after = pilotLevel();
+    if (after > before) {
+        m_toasts.push_back("LEVEL UP!|PILOT LEVEL " + std::to_string(after));
+        if (before < WORMHOLE_LEVEL && after >= WORMHOLE_LEVEL) m_toasts.push_back("WORMHOLE DRIVE ONLINE|HYPERSPACE IS NOW AN AIMED JUMP");
+        if (before < WORMHOLE2_LEVEL && after >= WORMHOLE2_LEVEL) m_toasts.push_back("WORMHOLE DRIVE MK II|BIGGER BLAST, FASTER RECHARGE");
+        m_audio.play(Sfx::Life, 90.f, 0.9f);
+    }
     if (m_save.lifetimeShards >= 5000) unlock(Ach::Hoarder);
     writeSave();
 }

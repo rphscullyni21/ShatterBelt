@@ -99,7 +99,10 @@ struct SaveData {              // persists between runs
     int skin = 0, skin2 = 0;
     unsigned ach = 0;
     long lifetimeKills = 0, lifetimeOd = 0, lifetimeShards = 0;
+    long xp = 0;
 };
+
+struct Portal { sf::Vector2f pos; float life, maxLife; bool exit; };
 
 struct Segment { sf::Vector2f pos; float r, hp, flash = 0.f; };
 
@@ -180,6 +183,7 @@ struct Options {
     int forceMutator = 0;       // testing: force a wave mutator
     int lives = START_LIVES;
     int hangarTab = -1;         // testing: open straight into the hangar on this tab
+    int level = 0;              // testing: start at this pilot level
     int players = 1;
     int mode = 0;
     bool bot = false;           // testing: a real run flown by the autopilot
@@ -241,6 +245,10 @@ private:
     static int todayDate();
     unsigned dailyMutators() const;
     void drawToast();
+    static long xpForLevel(int level) { return 750L * level * (level - 1); }
+    int pilotLevel() const;
+    void wormhole(int p);
+    void drawLevelBar(sf::Vector2f pos, float width);
     void button(const std::string& label, sf::Vector2f c, unsigned size, bool sel, int id);
     std::string settingValue(int row) const;
 
@@ -330,6 +338,7 @@ private:
     std::vector<Rock> m_rocks, m_newRocks;
     std::vector<Bullet> m_bullets;
     std::vector<Singularity> m_holes;
+    std::vector<Portal> m_portals;
     std::vector<Ufo> m_ufos;
     std::vector<Pickup> m_pickups;
     std::vector<Particle> m_parts;
@@ -384,6 +393,7 @@ private:
     SaveData m_save;
     std::vector<Shard> m_shards;
     long m_runShards = 0;
+    int m_levelBefore = 1;   // pilot level when the run started (for the game over screen)
     bool m_banked = false;
     int m_hangarTab = 0, m_hangarSel = 0;
     std::string m_hangarMsg;

@@ -190,6 +190,20 @@ void Game::onBossKilled(BossKind k) {
     if (m_mode == Mode::BossRush && m_stats.bosses >= 3) unlock(Ach::BossRusher);
 }
 
+void Game::drawLevelBar(sf::Vector2f pos, float width) {
+    int lvl = pilotLevel();
+    long lo = xpForLevel(lvl), hi = xpForLevel(lvl + 1);
+    float k = std::clamp(static_cast<float>(m_save.xp - lo) / static_cast<float>(hi - lo), 0.f, 1.f);
+    gfx::VA va{sf::PrimitiveType::Triangles};
+    gfx::rect(va, pos, {width, 6.f}, sf::Color(40, 40, 60));
+    gfx::rect(va, pos, {width * k, 6.f}, hsv(270.f + 60.f * k, 0.6f, 1.f));
+    m_scene.draw(va);
+    text("PILOT LV " + std::to_string(lvl), pos + sf::Vector2f{0.f, -13.f}, 10, sf::Color(210, 170, 255), 0.f, 2.f);
+    std::string next = lvl < WORMHOLE_LEVEL ? "WORMHOLE AT LV " + std::to_string(WORMHOLE_LEVEL)
+                     : lvl < WORMHOLE2_LEVEL ? "WORMHOLE MK II AT LV " + std::to_string(WORMHOLE2_LEVEL) : "WORMHOLE MK II";
+    text(next, pos + sf::Vector2f{width, -12.f}, 8, sf::Color(140, 140, 165), 1.f, 2.f);
+}
+
 void Game::drawToast() {
     if (m_toasts.empty()) return;
     const std::string& t = m_toasts.front();
@@ -395,6 +409,7 @@ void Game::loadSave() {
         else if (key == "kills") in >> m_save.lifetimeKills;
         else if (key == "od") in >> m_save.lifetimeOd;
         else if (key == "lifetime") in >> m_save.lifetimeShards;
+        else if (key == "xp") in >> m_save.xp;
         else if (key == "up") { for (auto& u : m_save.up) if (!(in >> u)) break; }
         else if (key == "owned") {
             int o = 0;
@@ -413,7 +428,7 @@ void Game::loadSave() {
 void Game::writeSave() {
     std::ofstream f(SAVE_FILE);
     f << "shards " << m_save.shards << "\nskin " << m_save.skin << "\nskin2 " << m_save.skin2 << "\nach " << m_save.ach
-      << "\nkills " << m_save.lifetimeKills << "\nod " << m_save.lifetimeOd << "\nlifetime " << m_save.lifetimeShards << "\nup";
+      << "\nkills " << m_save.lifetimeKills << "\nod " << m_save.lifetimeOd << "\nlifetime " << m_save.lifetimeShards << "\nxp " << m_save.xp << "\nup";
     for (int u : m_save.up) f << ' ' << u;
     f << "\nowned";
     for (bool o : m_save.owned) f << ' ' << (o ? 1 : 0);

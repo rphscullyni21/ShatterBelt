@@ -13,7 +13,7 @@ enum class Sfx {
     Shoot, Spread, Laser, Homing, Orb, EnemyShoot,
     ExplodeS, ExplodeM, ExplodeL, Bomb,
     Hit, Hurt, Pickup, Life, Combo, Dash, Hyper,
-    Overdrive, Warning, WaveClear, Select, Shield, Ufo, BossRoar,
+    Overdrive, Warning, WaveClear, Select, Shield, Ufo, BossRoar, Wormhole,
     COUNT
 };
 

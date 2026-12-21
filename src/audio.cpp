@@ -157,6 +157,10 @@ void Audio::init() {
     b.clear(); { int n[] = {72, 74, 76, 79, 76, 79, 84}; float tt[] = {0, .08f, .16f, .24f, .36f, .44f, .52f}; for (int i = 0; i < 7; i++) tone(b, tt[i], Wave::Square, midiHz(n[i]), midiHz(n[i]), i == 6 ? 0.5f : 0.12f, 0.25f, 3.f); } make(Sfx::WaveClear, b);
     b.clear(); tone(b, 0, Wave::Square, 660, 990, 0.07f, 0.3f, 3.f); make(Sfx::Select, b);
     b.clear(); tone(b, 0, Wave::Sine, 300, 1500, 0.25f, 0.4f, 2.f, 0.002f, 0.1f, 30.f); make(Sfx::Shield, b);
+    b.clear(); tone(b, 0, Wave::Sine, 1800, 90, 0.45f, 0.45f, 1.5f, 0.002f, 0.1f, 18.f); tone(b, 0.0f, Wave::Saw, 60, 40, 0.5f, 0.2f, 1.f);
+    noiseBurst(b, 0, 0.5f, 0.3f, 0.3f, 0.2f, 2.f, true);
+    for (int i = 0; i < 5; i++) tone(b, 0.32f + i * 0.04f, Wave::Tri, midiHz(84 + i * 3), midiHz(84 + i * 3), 0.12f, 0.15f, 4.f);
+    make(Sfx::Wormhole, b, 1.1f);
     b.clear(); tone(b, 0, Wave::Sine, 520, 520, 0.8f, 0.18f, 0.05f, 0.01f, 0.25f, 5.f); tone(b, 0, Wave::Square, 260, 260, 0.8f, 0.04f, 0.05f, 0.01f, 0.25f, 5.f); make(Sfx::Ufo, b);
     b.clear(); tone(b, 0, Wave::Saw, 70, 45, 1.6f, 0.6f, 1.5f, 0.05f, 0.08f, 9.f); tone(b, 0, Wave::Saw, 105, 66, 1.6f, 0.4f, 1.5f, 0.05f, 0.08f, 7.f);
     noiseBurst(b, 0, 1.6f, 0.5f, 0.08f, 0.02f, 1.5f); make(Sfx::BossRoar, b, 1.3f);

@@ -24,6 +24,10 @@ constexpr float RESPAWN_INVULN = 3.f;   // same 3 second blink as the original (
 constexpr float DASH_SPEED = 820.f;
 constexpr float DASH_COOLDOWN = 0.9f;
 constexpr float HYPER_COOLDOWN = 2.5f;
+// Pilot levels: run scores add XP. Reaching a level costs 750 * L * (L - 1) XP in total.
+constexpr int WORMHOLE_LEVEL = 10;      // hyperspace becomes an aimed wormhole jump
+constexpr int WORMHOLE2_LEVEL = 20;     // bigger exit blast, faster recharge
+constexpr float WORMHOLE_DIST = 380.f;
 
 // Bullets
 constexpr float PHOTON_SPEED = 780.f;

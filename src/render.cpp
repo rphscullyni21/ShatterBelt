@@ -535,6 +535,20 @@ void Game::drawWorld() {
     }
 
     // ---- singularities
+    for (const auto& w : m_portals) {
+        float k = std::min(1.f, (w.maxLife - w.life) * 8.f) * std::min(1.f, w.life * 2.5f);
+        float base = w.exit ? 185.f : 285.f;
+        gfx::glow(m_fx, w.pos, 90.f * k, hsv(base, 0.8f, 1.f, 80.f));
+        for (int ring = 0; ring < 4; ring++) {
+            float rr = (18.f + ring * 13.f) * k;
+            float spin = m_time * (w.exit ? -400.f : 400.f) * (1.f + ring * 0.3f);
+            for (int i = 0; i < 6; i++) {
+                float a0 = spin + i * 60.f, a1 = a0 + 34.f;
+                gfx::line(m_fx, w.pos + dir(a0) * rr, w.pos + dir(a1) * rr, 3.f, hsv(base + ring * 15.f, 0.7f, 1.f, 220.f * k));
+            }
+        }
+        gfx::circle(m_main, w.pos, 14.f * k, sf::Color(0, 0, 0, u8(230 * k)), 20);
+    }
     for (const auto& h : m_holes) {
         float k = std::min(1.f, (h.maxLife - h.life) * 4.f) * std::min(1.f, h.life * 2.f);
         gfx::glow(m_fx, h.pos, 150.f * k, sf::Color(150, 60, 255, 90));
@@ -760,6 +774,7 @@ void Game::drawHud() {
         float a = std::min(1.f, (9.f - m_stateT)) * 200.f;
         const char* hint = m_nPlayers == 2
             ? "P1: WASD FLY  SPACE FIRE  LSHIFT DASH  Q BOMB  E OVERDRIVE\nP2: ARROWS FLY  RCTRL FIRE  RSHIFT DASH  . BOMB  , OVERDRIVE"
+            : pilotLevel() >= WORMHOLE_LEVEL ? "ARROWS/WASD MOVE   SPACE FIRE   SHIFT DASH\nX BOMB   C OVERDRIVE   S/DOWN WORMHOLE"
             : "ARROWS/WASD MOVE   SPACE FIRE   SHIFT DASH\nX BOMB   C OVERDRIVE   S/DOWN HYPERSPACE";
         text(hint, {W - 24.f, H - 40.f}, 8, sf::Color(200, 200, 220, u8(a)), 1.f, 2.f);
     }
@@ -849,6 +864,7 @@ void Game::drawTitle() {
         m_scene.draw(icon);
         text(std::to_string(m_save.shards) + " SHARDS", {W - 136.f, 28.f}, 10, sf::Color(150, 235, 255), 0.f, 2.f);
     }
+    drawLevelBar({24.f, 28.f}, 260.f);
 
     if (page == 0) {
         std::string head = m_mode == Mode::Arcade ? "- HIGH SCORES -" : m_mode == Mode::BossRush ? "- BOSS RUSH SCORES -" : "- TODAY'S DAILY SCORES -";
@@ -868,7 +884,7 @@ void Game::drawTitle() {
             "SHIFT ............... DASH       PAD: B",
             "X ................... BOMB       PAD: X",
             "C ................... OVERDRIVE  PAD: Y",
-            "S / DOWN ............ HYPERSPACE PAD: LB",
+            pilotLevel() >= WORMHOLE_LEVEL ? "S / DOWN ............ WORMHOLE   PAD: LB" : "S / DOWN ............ HYPERSPACE PAD: LB",
             "CO-OP: P1 = WASD SIDE, P2 = ARROWS OR A PAD",
             "CHAIN KILLS FOR COMBO MULTIPLIERS UP TO x16",
         };
@@ -912,6 +928,10 @@ void Game::drawGameOver() {
     if (!m_demo) {
         std::snprintf(buf, sizeof buf, "SHARDS EARNED +%ld   (BANK: %ld)", m_runShards, m_save.shards);
         text(buf, {W / 2, 296.f}, 10, sf::Color(150, 235, 255), 0.5f, 2.f);
+        if (pilotLevel() > m_levelBefore)
+            text("LEVEL UP! PILOT LEVEL " + std::to_string(pilotLevel()), {W / 2, 318.f}, 10, hsv(m_time * 300.f, 0.5f, 1.f), 0.5f, 2.f);
+        else
+            text("+" + std::to_string(m_score) + " XP", {W / 2, 318.f}, 10, sf::Color(210, 170, 255), 0.5f, 2.f);
     }
 
     if (m_entering) {

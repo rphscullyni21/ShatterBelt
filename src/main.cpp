@@ -11,6 +11,7 @@
  *     --shots DIR       save a screenshot every --shot-every seconds (default 2)
  *     --players N       1 or 2 (couch co-op)
  *     --mode N          0 arcade, 1 boss rush, 2 daily challenge
+ *     --level N         pretend you are pilot level N (test the wormhole)
  *     --bot             start a real (non-demo) run flown by the autopilot: saves, shards and achievements count
  *     --screen NAME     open on "settings" or "achievements"
  */
@@ -35,6 +36,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--players")) opt.players = std::atoi(next()) == 2 ? 2 : 1;
         else if (!std::strcmp(argv[i], "--mode")) opt.mode = std::atoi(next());
         else if (!std::strcmp(argv[i], "--bot")) opt.bot = true;
+        else if (!std::strcmp(argv[i], "--level")) opt.level = std::atoi(next());
         else if (!std::strcmp(argv[i], "--screen")) opt.screen = next();
         else if (!std::strcmp(argv[i], "--shot-every")) opt.shotEvery = static_cast<float>(std::atof(next()));
     }
