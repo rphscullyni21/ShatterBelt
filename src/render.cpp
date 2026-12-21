@@ -953,7 +953,11 @@ void Game::drawHangar() {
     }
     int count = m_hangarTab == 0 ? static_cast<int>(Upg::COUNT) : SKIN_COUNT;
     const int VISIBLE = 9;
-    int scroll = std::clamp(m_hangarSel - 4, 0, std::max(0, count - VISIBLE));
+    // The list only scrolls when the selection leaves the visible window, so rows never slide under the mouse.
+    if (m_hangarSel < m_hangarScroll) m_hangarScroll = m_hangarSel;
+    if (m_hangarSel >= m_hangarScroll + VISIBLE) m_hangarScroll = m_hangarSel - VISIBLE + 1;
+    m_hangarScroll = std::clamp(m_hangarScroll, 0, std::max(0, count - VISIBLE));
+    int scroll = m_hangarScroll;
     int shown = std::min(count, VISIBLE);
     const float rowH = 50.f, top = 140.f;
     gfx::rect(m_top, {64.f, top + (m_hangarSel - scroll) * rowH}, {632.f, rowH - 4.f}, sf::Color(255, 140, 0, 50));
@@ -1040,7 +1044,7 @@ void Game::drawHangar() {
     if (m_hangarTab == 1) {
         text(SKINS[m_hangarSel].name, {980.f, 450.f}, 16, sf::Color::White, 0.5f, 2.f);
         bool owned = m_save.owned[m_hangarSel];
-        std::string line = owned ? (m_hangarSel == m_save.skin ? "EQUIPPED" : "ENTER / CLICK TO EQUIP") : SKINS[m_hangarSel].cost < 0 ? "EARN IT WITH AN ACHIEVEMENT" : "ENTER / CLICK TO BUY";
+        std::string line = owned ? (m_hangarSel == m_save.skin ? "EQUIPPED" : "ENTER / CLICK AGAIN TO EQUIP") : SKINS[m_hangarSel].cost < 0 ? "EARN IT WITH AN ACHIEVEMENT" : "ENTER / CLICK AGAIN TO BUY";
         text(line, {980.f, 485.f}, 10, sf::Color(255, 200, 60), 0.5f);
         if (owned) text("2 / RIGHT-CLICK / PAD Y: EQUIP FOR PLAYER 2", {980.f, 515.f}, 8, sf::Color(255, 170, 80), 0.5f);
     } else {

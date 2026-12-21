@@ -360,6 +360,9 @@ private:
     int m_padDir[sf::Joystick::Count] = {};
     std::vector<Hit> m_hits;
     sf::Vector2i m_lastMouse{-1, -1};
+    sf::Vector2f m_hoverAnchor{-1000.f, -1000.f};
+    bool m_hoverMoved = false;
+    int m_hangarScroll = 0;
 
     // menus
     int m_pauseSel = 0, m_goSel = 0, m_setSel = 0, m_achScroll = 0;

@@ -79,21 +79,32 @@ void Game::onMouse(sf::Vector2i pixel, bool click) {
     m_idleT = 0.f;
     if (m_state == State::Playing) return;
     sf::Vector2f p = m_window.mapPixelToCoords(pixel, m_letterbox);
-    for (const auto& h : m_hits)
-        if (h.r.contains(p)) { activateHit(h.id, click); return; }
+    // Hover is deliberately lazy: the pointer has to travel a real distance since the last
+    // hover change, and the edges of each item are a dead zone, so small wobbles do nothing.
+    if (!click && len(p - m_hoverAnchor) < 18.f) return;
+    for (const auto& h : m_hits) {
+        sf::FloatRect r = h.r;
+        if (!click) { r.position.y += 6.f; r.size.y -= 12.f; }
+        if (!r.contains(p)) continue;
+        m_hoverMoved = false;
+        activateHit(h.id, click);
+        if (m_hoverMoved) m_hoverAnchor = p;
+        return;
+    }
 }
 
 void Game::activateHit(int id, bool click) {
     using K = sf::Keyboard::Key;
     auto hover = [&](int& sel, int v) {
-        if (sel != v) { sel = v; m_audio.play(Sfx::Select, 30.f, 1.4f); }
+        if (sel != v) { sel = v; m_hoverMoved = true; m_audio.play(Sfx::Select, 30.f, 1.4f); }
     };
     if (id >= 0 && id < 7) {   // title menu
         hover(m_titleSel, id);
         if (click) onKey(id == 1 ? K::Right : K::Enter);
     } else if (id >= 100 && id < 200) {
+        bool was = m_hangarSel == id - 100;
         hover(m_hangarSel, id - 100);
-        if (click) onKey(K::Enter);
+        if (click && was) onKey(K::Enter);   // first click selects, second click buys / equips
     } else if (id == 200 || id == 201) {
         if (click && m_hangarTab != id - 200) onKey(K::Tab);
     } else if (id == 299 || id == 399) {
