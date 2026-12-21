@@ -11,6 +11,8 @@
 #include "audio.h"
 #include "constants.h"
 #include "draw.h"
+#include "tables.h"
+#include <array>
 
 // ----------------------------------------------------------------- objects
 
@@ -83,6 +85,20 @@ struct Blast {          // delayed explosion, used for chain reactions and boss 
 
 struct Star { sf::Vector2f pos; float depth, tw; };
 
+struct Shard {                 // in-game currency pickup
+    sf::Vector2f pos, vel;
+    float life = 9.f, t = 0.f;
+    int value = 1;
+    bool dead = false;
+};
+
+struct SaveData {              // persists between runs
+    long shards = 0;
+    std::array<int, static_cast<size_t>(Upg::COUNT)> up{};
+    std::array<bool, SKIN_COUNT> owned{};
+    int skin = 0;
+};
+
 struct Segment { sf::Vector2f pos; float r, hp, flash = 0.f; };
 
 enum class BossKind { MotherRock, Saucerzilla, RockWorm };
@@ -127,7 +143,7 @@ struct Input {
 
 struct HighScore { std::string name; long score; int wave; };
 
-enum class State { Title, Playing, Paused, GameOver };
+enum class State { Title, Playing, Paused, GameOver, Hangar };
 enum class Phase { Intro, Active, Clear, BossIntro };
 
 struct Options {
@@ -139,6 +155,7 @@ struct Options {
     bool noAudio = false;
     int forceMutator = 0;       // testing: force a wave mutator
     int lives = START_LIVES;
+    int hangarTab = -1;         // testing: open straight into the hangar on this tab
 };
 
 // ----------------------------------------------------------------- game
@@ -204,13 +221,21 @@ private:
     void drawHud();
     void drawTitle();
     void drawGameOver();
-    void drawShipShape(gfx::VA& va, gfx::VA& glow, sf::Vector2f pos, float angle, float r, sf::Color body, float alpha);
+    void drawShipShape(gfx::VA& va, gfx::VA& glow, sf::Vector2f pos, float angle, float r, sf::Color body, float alpha, int skin = -1);
+    void drawHangar();
+    void hangarKey(sf::Keyboard::Key k);
+    sf::Color skinFlame(float t) const;
     void text(const std::string& s, sf::Vector2f pos, unsigned size, sf::Color col, float align = 0.f, float outline = 0.f);
     sf::Color rockColor(const Rock& rk) const;
     void setupPost();
     void updateLetterbox();
 
     // persistence
+    void loadSave();
+    void writeSave();
+    void bankShards();
+    void spawnShards(sf::Vector2f pos, int count, int value = 1);
+    int up(Upg u) const { return m_save.up[static_cast<size_t>(u)]; }
     void loadScores();
     void saveScores();
     bool qualifies(long score) const;
@@ -283,4 +308,13 @@ private:
     std::string m_initials;
     int m_newRank = -1;
     int m_titleSel = 0;
+
+    // currency, upgrades, skins
+    SaveData m_save;
+    std::vector<Shard> m_shards;
+    long m_runShards = 0;
+    bool m_banked = false;
+    int m_hangarTab = 0, m_hangarSel = 0;
+    std::string m_hangarMsg;
+    float m_hangarMsgT = 0.f;
 };

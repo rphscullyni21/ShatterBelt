@@ -108,16 +108,52 @@ sf::Color Game::rockColor(const Rock& rk) const {
 //  - Guns sit in the nose, where bullets come out. Flames come out of the two visible nozzles.
 //  - Port/starboard nav lights (red left, green right) tell you which way you're rolling.
 //  - The red nose stripe is the original ship's red nose line, kept as a homage.
-void Game::drawShipShape(gfx::VA& va, gfx::VA& glow, sf::Vector2f pos, float angle, float r, sf::Color body, float a) {
+void Game::drawShipShape(gfx::VA& va, gfx::VA& glow, sf::Vector2f pos, float angle, float r, sf::Color body, float a, int skin) {
     float cs = std::cos(rad(angle)), sn = std::sin(rad(angle));
     auto P = [&](float x, float y) { return pos + sf::Vector2f{x * cs - y * sn, x * sn + y * cs} * r; };
     auto A = [&](sf::Color c, float k = 1.f) { return util::alpha(c, a * k); };
+    if (skin < 0) skin = m_save.skin;
+    const SkinInfo& sk = SKINS[skin];
+    if (body == sf::Color::White) body = sk.rainbow ? hsv(m_time * 200.f + pos.x * 0.2f, 0.55f, 1.f) : sk.hull;
+    sf::Color accent = sk.rainbow ? hsv(m_time * 200.f + 180.f, 1.f, 1.f) : sk.accent;
+
+    if (sk.style == SkinStyle::Original) {   // the CS 162 ship, exactly: white disc, red nose line
+        gfx::glow(glow, pos, r * 2.4f, util::alpha(body, 25.f * a / 255.f));
+        gfx::circle(va, pos, r, A(body), 28);
+        gfx::line(va, pos, pos + dir(angle) * r, std::max(2.f, r * 0.15f), A(accent));
+        return;
+    }
+    if (sk.style == SkinStyle::Rock) {
+        static const std::vector<sf::Vector2f> ROCK = {{1.f, 0.f}, {0.7f, 0.62f}, {0.1f, 0.95f}, {-0.55f, 0.8f}, {-0.95f, 0.25f},
+                                                       {-0.88f, -0.4f}, {-0.4f, -0.9f}, {0.25f, -0.92f}, {0.78f, -0.55f}};
+        gfx::glow(glow, pos, r * 2.2f, util::alpha(accent, 30.f * a / 255.f));
+        gfx::poly(va, pos, ROCK, angle, r * 1.1f, A(body), A(mix(body, sf::Color::White, 0.15f)));
+        gfx::polyOutline(va, pos, ROCK, angle, r * 1.1f, std::max(1.5f, r * 0.12f), A(mix(body, sf::Color::White, 0.4f)));
+        for (int e = -1; e <= 1; e += 2) {
+            sf::Vector2f ep = P(0.25f, e * 0.36f);
+            gfx::circle(va, ep, r * 0.24f, A(sf::Color(250, 240, 230)), 12);
+            gfx::circle(va, ep + dir(angle) * r * 0.1f, r * 0.12f, A(accent), 10);
+        }
+        gfx::line(va, P(0.62f, -0.2f), P(0.62f, 0.2f), std::max(1.5f, r * 0.1f), A(sf::Color(30, 10, 10)));
+        return;
+    }
+    if (sk.style == SkinStyle::Saucer) {
+        gfx::glow(glow, pos, r * 2.4f, util::alpha(accent, 40.f * a / 255.f));
+        gfx::ellipse(va, pos - sf::Vector2f{0, r * 0.35f}, r * 0.55f, r * 0.5f, A(sf::Color(120, 255, 200), 0.7f));
+        gfx::ellipse(va, pos, r * 1.32f, r * 0.5f, A(accent));
+        gfx::ellipse(va, pos, r * 1.25f, r * 0.43f, A(body));
+        for (int i = 0; i < 5; i++)
+            gfx::circle(va, pos + sf::Vector2f{(i - 2) * r * 0.45f, r * 0.12f}, std::max(1.f, r * 0.08f), A(hsv(m_time * 400.f + i * 72.f, 1.f, 1.f)), 8);
+        // heading pointer so you always know where the gun is aimed
+        gfx::tri(va, pos + dir(angle) * r * 1.6f, pos + dir(angle + 18.f) * r * 1.15f, pos + dir(angle - 18.f) * r * 1.15f, A(accent));
+        return;
+    }
     static const sf::Vector2f HULL[] = {
         {1.35f, 0.f}, {0.55f, -0.26f}, {0.15f, -0.34f}, {-0.5f, -0.98f}, {-0.78f, -0.94f}, {-0.55f, -0.42f},
         {-0.86f, -0.34f}, {-0.72f, 0.f}, {-0.86f, 0.34f}, {-0.55f, 0.42f}, {-0.78f, 0.94f}, {-0.5f, 0.98f},
         {0.15f, 0.34f}, {0.55f, 0.26f}};
     const int n = 14;
-    sf::Color hull = mix(scale(body, 0.74f), sf::Color(150, 165, 200), 0.25f), dark = mix(scale(body, 0.38f), sf::Color(50, 60, 90), 0.4f), edge = sf::Color(20, 24, 36);
+    sf::Color hull = mix(scale(body, 0.78f), sf::Color(150, 165, 200), skin == 0 ? 0.25f : 0.1f), dark = mix(scale(body, 0.38f), sf::Color(50, 60, 90), 0.4f), edge = sf::Color(20, 24, 36);
 
     gfx::glow(glow, pos, r * 2.4f, util::alpha(body, 22.f * a / 255.f));
     // outline (slightly larger hull in dark), then the hull itself
@@ -136,7 +172,7 @@ void Game::drawShipShape(gfx::VA& va, gfx::VA& glow, sf::Vector2f pos, float ang
         gfx::glow(glow, P(-0.9f, sgn * 0.26f), r * 0.45f, A(sf::Color(255, 160, 60), 0.6f), 10);
     }
     // red nose stripe (the original's red nose line) and gun muzzle
-    gfx::line(va, P(0.55f, 0.f), P(1.3f, 0.f), std::max(1.5f, r * 0.14f), A(sf::Color(230, 30, 30)));
+    gfx::line(va, P(0.55f, 0.f), P(1.3f, 0.f), std::max(1.5f, r * 0.14f), A(accent));
     // cockpit
         gfx::poly(va, P(0.36f, 0.f), {{1.f, 0.f}, {-0.2f, -0.65f}, {-0.9f, -0.5f}, {-0.9f, 0.5f}, {-0.2f, 0.65f}}, angle, r * 0.24f,
               A(sf::Color(40, 120, 190)), A(sf::Color(150, 220, 255)));
@@ -181,6 +217,7 @@ void Game::render() {
             break;
         }
         case State::GameOver: drawGameOver(); break;
+        case State::Hangar: drawHangar(); break;
     }
     m_scene.display();
 
@@ -298,6 +335,16 @@ void Game::drawWorld() {
                 gfx::line(m_main, ep + sf::Vector2f{-e * er * 1.2f, -er * 1.6f}, ep + sf::Vector2f{e * er * 1.1f, -er * 0.8f}, std::max(2.f, er * 0.5f), sf::Color(30, 10, 10));
             }
         }
+    }
+
+    // ---- shards
+    static const std::vector<sf::Vector2f> DIAMOND = {{1.f, 0.f}, {0.f, 0.6f}, {-1.f, 0.f}, {0.f, -0.6f}};
+    for (const auto& sh : m_shards) {
+        if (sh.life < 2.f && std::fmod(sh.t, 0.16f) < 0.08f) continue;
+        float sz = sh.value > 1 ? 8.f : 6.f;
+        sf::Color c = hsv(190.f + 40.f * std::sin(sh.t * 4.f + sh.pos.x), 0.6f, 1.f);
+        gfx::glow(m_fx, sh.pos, sz * 3.f, util::alpha(c, 80), 10);
+        gfx::poly(m_fx, sh.pos, DIAMOND, sh.t * 200.f, sz, c, sf::Color::White);
     }
 
     // ---- pickups
@@ -435,7 +482,8 @@ void Game::drawWorld() {
                     sf::Vector2f side = dir(s.angle + 90.f) * (s.r * 0.26f * sgn);
                     sf::Vector2f back = s.pos - dir(s.angle) * s.r * 0.9f + side, perp = dir(s.angle + 90.f) * s.r * 0.12f;
                     sf::Vector2f tip = back - dir(s.angle) * (s.r * 1.1f + frand(0, s.r * 0.8f));
-                    gfx::tri(m_fx, back + perp, back - perp, tip, sf::Color(140, 220, 255, 230), sf::Color(140, 220, 255, 230), sf::Color(255, 120, 40, 0));
+                    sf::Color fc = util::alpha(skinFlame(m_time), 230);
+                    gfx::tri(m_fx, back + perp, back - perp, tip, fc, fc, sf::Color(255, 120, 40, 0));
                 }
             if (m_megaT > 0.f) gfx::glow(m_fx, s.pos, s.r * 3.f, sf::Color(255, 80, 200, u8(60 + 40 * std::sin(m_time * 12))));
             if (m_odT > 0.f) gfx::glow(m_fx, s.pos, s.r * 4.f, hsv(m_time * 500.f, 1.f, 1.f, 90.f));
@@ -634,6 +682,12 @@ void Game::drawHud() {
     text(std::to_string(m_score), {24.f, 50.f}, 24, sf::Color::White, 0.f, 3.f);
     long hi = std::max(m_score, m_scores.empty() ? 0L : m_scores.front().score);
     text("HI " + std::to_string(hi), {24.f, 76.f}, 10, sf::Color(255, 200, 60), 0.f, 2.f);
+    if (!m_demo) {
+        gfx::VA icon{sf::PrimitiveType::Triangles};
+        gfx::poly(icon, {30.f, 152.f}, {{1.f, 0.f}, {0.f, 0.6f}, {-1.f, 0.f}, {0.f, -0.6f}}, 90.f, 7.f, sf::Color(120, 230, 255), sf::Color::White);
+        m_scene.draw(icon);
+        text(std::to_string(m_runShards), {42.f, 152.f}, 10, sf::Color(150, 235, 255), 0.f, 2.f);
+    }
 
     text("WAVE " + std::to_string(m_wave), {W - 24.f, 30.f}, 20, sf::Color::White, 1.f, 3.f);
     if (m_mut != Mutator::None) {
@@ -735,7 +789,18 @@ void Game::drawTitle() {
     wobble(GAME_TITLE, 150.f, 72, false, sf::Color::White);
     wobble("BLAST EVERYTHING", 240.f, 36, true, sf::Color::White);
     float pulse = 128.f + std::sin(m_time * 3.f) * 127.f;
-    text("PRESS ENTER TO START", {W / 2, 330.f}, 18, sf::Color(255, 140, 0, u8(pulse)), 0.5f, 2.f);
+    const char* items[] = {"START", "HANGAR", "QUIT"};
+    for (int i = 0; i < 3; i++) {
+        bool sel = i == m_titleSel;
+        std::string label = sel ? std::string("> ") + items[i] + " <" : items[i];
+        text(label, {W / 2, 304.f + i * 30.f}, sel ? 18 : 14, sel ? sf::Color(255, 140, 0, u8(pulse)) : sf::Color(170, 170, 190), 0.5f, 2.f);
+    }
+    {
+        gfx::VA icon{sf::PrimitiveType::Triangles};
+        gfx::poly(icon, {W - 150.f, 28.f}, {{1.f, 0.f}, {0.f, 0.6f}, {-1.f, 0.f}, {0.f, -0.6f}}, 90.f, 9.f, sf::Color(120, 230, 255), sf::Color::White);
+        m_scene.draw(icon);
+        text(std::to_string(m_save.shards) + " SHARDS", {W - 136.f, 28.f}, 10, sf::Color(150, 235, 255), 0.f, 2.f);
+    }
 
     if (page == 0) {
         text("- HIGH SCORES -", {W / 2, panelY - 6.f}, 12, sf::Color(255, 200, 60), 0.5f);
@@ -768,7 +833,6 @@ void Game::drawTitle() {
         }
     }
     text("F2 CRT FILTER   F11 FULLSCREEN   M MUTE   ESC QUIT", {W / 2, H - 44.f}, 8, sf::Color(150, 150, 170), 0.5f);
-    text("A REMAKE OF NICK CULLY'S CS 162 PROJECT", {W / 2, H - 24.f}, 8, sf::Color(110, 110, 130), 0.5f);
 }
 
 // ======================================================================= game over
@@ -795,6 +859,10 @@ void Game::drawGameOver() {
     text(buf, {W / 2, 230.f}, 20, sf::Color::White, 0.5f, 3.f);
     std::snprintf(buf, sizeof buf, "WAVE %d    BEST COMBO %d    ROCKS SMASHED %d", m_wave, m_bestCombo, m_kills);
     text(buf, {W / 2, 270.f}, 10, sf::Color(200, 200, 220), 0.5f, 2.f);
+    if (!m_demo) {
+        std::snprintf(buf, sizeof buf, "SHARDS EARNED +%ld   (BANK: %ld)", m_runShards, m_save.shards);
+        text(buf, {W / 2, 296.f}, 10, sf::Color(150, 235, 255), 0.5f, 2.f);
+    }
 
     if (m_entering) {
         text("NEW HIGH SCORE!", {W / 2, 340.f}, 28, hsv(m_time * 300.f, 0.7f, 1.f), 0.5f, 3.f);
@@ -814,4 +882,103 @@ void Game::drawGameOver() {
         bool mine = static_cast<int>(i) == m_newRank;
         text(buf, {W / 2, 440.f + i * 24.f}, 12, mine ? hsv(m_time * 300.f, 0.7f, 1.f) : sf::Color(200, 200, 220), 0.5f, 2.f);
     }
+}
+
+// ======================================================================= hangar
+
+void Game::drawHangar() {
+    gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 150));
+    // panels
+    gfx::rect(m_top, {60.f, 120.f}, {640.f, 520.f}, sf::Color(10, 10, 25, 220));
+    gfx::rect(m_top, {740.f, 120.f}, {480.f, 520.f}, sf::Color(10, 10, 25, 220));
+    gfx::rect(m_top, {60.f, 120.f}, {640.f, 3.f}, hsv(m_time * 100.f, 0.7f, 1.f));
+    gfx::rect(m_top, {740.f, 120.f}, {480.f, 3.f}, hsv(m_time * 100.f + 120.f, 0.7f, 1.f));
+    // tabs
+    for (int t = 0; t < 2; t++) {
+        sf::Color c = t == m_hangarTab ? sf::Color(255, 140, 0) : sf::Color(40, 40, 60);
+        gfx::rect(m_top, {60.f + t * 200.f, 84.f}, {190.f, 30.f}, c);
+    }
+    int count = m_hangarTab == 0 ? static_cast<int>(Upg::COUNT) : SKIN_COUNT;
+    const float rowH = 50.f, top = 140.f;
+    gfx::rect(m_top, {64.f, top + m_hangarSel * rowH}, {632.f, rowH - 4.f}, sf::Color(255, 140, 0, 50));
+    gfx::rect(m_top, {64.f, top + m_hangarSel * rowH}, {4.f, rowH - 4.f}, sf::Color(255, 140, 0));
+    if (m_hangarTab == 0)
+        for (int i = 0; i < count; i++) {
+            const auto& u = UPGRADES[i];
+            for (int l = 0; l < u.maxLevel; l++) {
+                sf::Vector2f p{460.f + l * 26.f, top + i * rowH + 16.f};
+                gfx::rect(m_top, p, {20.f, 14.f}, sf::Color(60, 60, 80));
+                if (l < m_save.up[i]) gfx::rect(m_top, p + sf::Vector2f{2, 2}, {16.f, 10.f}, sf::Color(120, 230, 255));
+            }
+        }
+    // big ship preview
+    int previewSkin = m_hangarTab == 1 ? m_hangarSel : m_save.skin;
+    sf::Vector2f pc{980.f, 300.f};
+    float ang = -90.f + std::sin(m_time * 0.8f) * 25.f;
+    gfx::VA glow{sf::PrimitiveType::Triangles};
+    for (int sgn = -1; sgn <= 1; sgn += 2) {
+        if (SKINS[previewSkin].style != SkinStyle::Fighter) break;
+        sf::Vector2f side = dir(ang + 90.f) * (60.f * 0.26f * sgn);
+        sf::Vector2f back = pc - dir(ang) * 60.f * 0.9f + side, perp = dir(ang + 90.f) * 60.f * 0.12f;
+        sf::Vector2f tip = back - dir(ang) * (66.f + frand(0, 40.f));
+        sf::Color fc = SKINS[previewSkin].rainbow ? hsv(m_time * 400.f, 0.8f, 1.f) : SKINS[previewSkin].flame;
+        gfx::tri(glow, back + perp, back - perp, tip, util::alpha(fc, 230), util::alpha(fc, 230), sf::Color(255, 120, 40, 0));
+    }
+    drawShipShape(m_top, glow, pc, ang, 60.f, sf::Color::White, 255.f, previewSkin);
+    m_scene.draw(m_top);
+    m_top.clear();
+    sf::RenderStates add;
+    add.blendMode = sf::BlendAdd;
+    m_scene.draw(glow, add);
+
+    // ---- text
+    text("HANGAR", {60.f, 50.f}, 28, sf::Color::White, 0.f, 3.f);
+    {
+        gfx::VA icon{sf::PrimitiveType::Triangles};
+        gfx::poly(icon, {W - 250.f, 50.f}, {{1.f, 0.f}, {0.f, 0.6f}, {-1.f, 0.f}, {0.f, -0.6f}}, 90.f, 12.f, sf::Color(120, 230, 255), sf::Color::White);
+        m_scene.draw(icon);
+        text(std::to_string(m_save.shards) + " SHARDS", {W - 232.f, 50.f}, 16, sf::Color(150, 235, 255), 0.f, 2.f);
+    }
+    text("UPGRADES", {155.f, 99.f}, 12, m_hangarTab == 0 ? sf::Color::Black : sf::Color(180, 180, 200), 0.5f);
+    text("SHIP SKINS", {355.f, 99.f}, 12, m_hangarTab == 1 ? sf::Color::Black : sf::Color(180, 180, 200), 0.5f);
+
+    for (int i = 0; i < count; i++) {
+        float y = top + i * rowH + 23.f;
+        bool sel = i == m_hangarSel;
+        if (m_hangarTab == 0) {
+            const auto& u = UPGRADES[i];
+            int lvl = m_save.up[i];
+            text(u.name, {84.f, y - 8.f}, 12, sel ? sf::Color::White : sf::Color(200, 200, 215), 0.f);
+            text(u.desc, {84.f, y + 10.f}, 8, sf::Color(140, 140, 165), 0.f);
+            std::string price = lvl >= u.maxLevel ? "MAXED" : std::to_string(u.cost[lvl]);
+            bool afford = lvl < u.maxLevel && m_save.shards >= u.cost[lvl];
+            text(price, {680.f, y}, 12, lvl >= u.maxLevel ? sf::Color(120, 255, 120) : afford ? sf::Color(150, 235, 255) : sf::Color(255, 90, 90), 1.f);
+        } else {
+            const auto& sk = SKINS[i];
+            sf::Color nc = sk.rainbow ? hsv(m_time * 200.f + i * 30.f, 0.6f, 1.f) : mix(sk.hull, sf::Color::White, 0.3f);
+            text(sk.name, {84.f, y - 8.f}, 12, nc, 0.f);
+            text(sk.desc, {84.f, y + 10.f}, 8, sf::Color(140, 140, 165), 0.f);
+            std::string status = i == m_save.skin ? "EQUIPPED" : m_save.owned[i] ? "OWNED" : std::to_string(sk.cost);
+            sf::Color sc = i == m_save.skin ? sf::Color(120, 255, 120) : m_save.owned[i] ? sf::Color(200, 200, 215)
+                         : m_save.shards >= sk.cost ? sf::Color(150, 235, 255) : sf::Color(255, 90, 90);
+            text(status, {680.f, y}, 12, sc, 1.f);
+        }
+    }
+
+    // right panel caption
+    if (m_hangarTab == 1) {
+        text(SKINS[m_hangarSel].name, {980.f, 450.f}, 16, sf::Color::White, 0.5f, 2.f);
+        text(m_save.owned[m_hangarSel] ? (m_hangarSel == m_save.skin ? "EQUIPPED" : "ENTER TO EQUIP") : "ENTER TO BUY", {980.f, 485.f}, 10, sf::Color(255, 200, 60), 0.5f);
+    } else {
+        const auto& u = UPGRADES[m_hangarSel];
+        int lvl = m_save.up[m_hangarSel];
+        text(u.name, {980.f, 450.f}, 16, sf::Color::White, 0.5f, 2.f);
+        text("LEVEL " + std::to_string(lvl) + " / " + std::to_string(u.maxLevel), {980.f, 485.f}, 10, sf::Color(150, 235, 255), 0.5f);
+        text(lvl >= u.maxLevel ? "FULLY UPGRADED" : "ENTER TO BUY FOR " + std::to_string(u.cost[lvl]), {980.f, 515.f}, 10, sf::Color(255, 200, 60), 0.5f);
+    }
+    text("EARN SHARDS BY SMASHING ROCKS,\nSAUCERS AND BOSSES", {980.f, 590.f}, 8, sf::Color(140, 140, 165), 0.5f);
+    if (m_hangarMsgT > 0.f)
+        text(m_hangarMsg, {W / 2, 670.f}, 16, util::alpha(hsv(m_time * 300.f, 0.5f, 1.f), std::min(1.f, m_hangarMsgT * 3.f) * 255.f), 0.5f, 3.f);
+    else
+        text("UP/DOWN SELECT   LEFT/RIGHT SWITCH TAB   ENTER BUY / EQUIP   ESC BACK", {W / 2, 670.f}, 8, sf::Color(150, 150, 170), 0.5f);
 }

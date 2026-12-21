@@ -33,12 +33,14 @@ Game::Game(const Options& opt) : m_opt(opt) {
     setupPost();
     updateLetterbox();
     loadScores();
+    loadSave();
 
     if (m_opt.demo) newRun(true);
     else {
         m_state = State::Title;
         for (int i = 0; i < 7; i++) m_rocks.push_back(makeRock(irand(1, 3), RockKind::Normal, {frand(0, W), frand(0, H)}, randDir() * frand(20, 60)));
         m_audio.music(Track::Main, 40.f);
+        if (m_opt.hangarTab >= 0) { m_state = State::Hangar; m_hangarTab = m_opt.hangarTab; m_hangarSel = 2; }
     }
 }
 
@@ -85,7 +87,8 @@ void Game::newRun(bool demo) {
     m_rocks.clear(); m_newRocks.clear(); m_bullets.clear(); m_holes.clear(); m_ufos.clear();
     m_pickups.clear(); m_popups.clear(); m_blasts.clear(); m_boss.reset();
     m_score = 0; m_nextLife = EXTRA_LIFE_EVERY;
-    m_lives = m_opt.lives; m_bombs = START_BOMBS;
+    m_lives = m_opt.lives + up(Upg::Hull); m_bombs = START_BOMBS + up(Upg::BombBay);
+    m_shards.clear(); m_runShards = 0; m_banked = false;
     m_combo = m_bestCombo = m_kills = m_lastShout = 0;
     m_comboT = m_meter = 0.f;
     m_weapon = Weapon::Blaster; m_weaponT = 0.f;
@@ -93,11 +96,14 @@ void Game::newRun(bool demo) {
     m_bombWave = -1.f;
     m_shoutT = 0.f;
     m_entering = false; m_newRank = -1;
+    if (up(Upg::AutoShield)) m_shieldT = 20.f;
     m_audio.music(Track::Main, 55.f);
     startWave(std::max(1, m_opt.startWave));
 }
 
 void Game::toTitle() {
+    if (m_state == State::Playing || m_state == State::Paused) bankShards();
+    m_shards.clear();
     m_state = State::Title;
     m_stateT = 0.f;
     m_idleT = 0.f;
@@ -200,8 +206,18 @@ void Game::handleEvent(const sf::Event& ev) {
 
     switch (m_state) {
         case State::Title:
-            if (k == K::Enter || k == K::Space) { m_audio.play(Sfx::Select); newRun(false); }
-            else if (k == K::Escape) m_window.close();
+            if (k == K::Up || k == K::W) { m_titleSel = (m_titleSel + 2) % 3; m_audio.play(Sfx::Select, 50.f); }
+            else if (k == K::Down || k == K::S) { m_titleSel = (m_titleSel + 1) % 3; m_audio.play(Sfx::Select, 50.f); }
+            else if (k == K::H) { m_state = State::Hangar; m_hangarSel = 0; m_audio.play(Sfx::Select); }
+            else if (k == K::Space || k == K::Enter) {
+                m_audio.play(Sfx::Select);
+                if (k == K::Space || m_titleSel == 0) newRun(false);
+                else if (m_titleSel == 1) { m_state = State::Hangar; m_hangarSel = 0; }
+                else m_window.close();
+            } else if (k == K::Escape) m_window.close();
+            break;
+        case State::Hangar:
+            hangarKey(k);
             break;
         case State::Playing:
             if (m_demo && !m_opt.demo) {   // attract mode: any key returns to the title
@@ -271,6 +287,7 @@ void Game::update(float dt) {
     for (auto& p : m_popups) { p.pos.y -= 30 * dt; p.life -= dt; }
     std::erase_if(m_popups, [](const Popup& p) { return p.life <= 0; });
     updateParticles(dt);
+    m_hangarMsgT = std::max(0.f, m_hangarMsgT - dt);
     if (m_state == State::Title) {
         m_idleT += dt;
         if (m_idleT > 14.f) { m_idleT = 0.f; newRun(true); }
@@ -338,6 +355,7 @@ void Game::updatePlaying(float dt) {
         else {
             m_state = State::GameOver;
             m_stateT = 0.f;
+            bankShards();
             m_boss.reset();
             m_ufos.clear();
             m_holes.clear();
@@ -441,21 +459,22 @@ void Game::updateShip(float dt, const Input& in) {
     if (in.right) s.angle += ROT_SPEED * dt;
     s.thrusting = in.thrust;
     if (in.thrust) {
-        s.vel += dir(s.angle) * THRUST * dt;
+        s.vel += dir(s.angle) * THRUST * (1.f + 0.12f * up(Upg::Thrusters)) * dt;
         sf::Vector2f back = s.pos - dir(s.angle) * s.r * 0.95f + dir(s.angle + 90.f) * s.r * (chance(0.5f) ? 0.26f : -0.26f);
         for (int i = 0; i < 2; i++) {
-            sf::Color c = m_odT > 0.f ? hsv(m_time * 600 + i * 40, 1, 1) : (chance(0.5f) ? sf::Color(255, 200, 60) : sf::Color(255, 90, 30));
+            sf::Color c = m_odT > 0.f ? hsv(m_time * 600 + i * 40, 1, 1) : (chance(0.5f) ? skinFlame(m_time + i) : sf::Color(255, 90, 30));
             m_parts.push_back({back, s.vel - dir(s.angle + frand(-18, 18)) * frand(140, 260), 0.35f, 0.35f, frand(2, 4) * s.r / SHIP_RADIUS, 0.2f, 0, 0, c, PType::Glow});
         }
     }
     s.vel *= std::pow(DRAG, dt);
     float sp = len(s.vel);
-    if (s.dashT <= 0.f && sp > MAX_SPEED) s.vel *= MAX_SPEED / sp;
+    float maxSp = MAX_SPEED * (1.f + 0.12f * up(Upg::Thrusters));
+    if (s.dashT <= 0.f && sp > maxSp) s.vel *= maxSp / sp;
 
     if (in.dash && s.dashCd <= 0.f) {
         s.vel = dir(s.angle) * DASH_SPEED;
         s.dashT = 0.24f;
-        s.dashCd = DASH_COOLDOWN;
+        s.dashCd = DASH_COOLDOWN * (1.f - 0.25f * up(Upg::DashCoils));
         m_audio.play(Sfx::Dash, 80.f, frand(0.9f, 1.1f));
         shake(0.15f);
     }
@@ -491,7 +510,7 @@ void Game::updateShip(float dt, const Input& in) {
     // ---- weapons
     bool od = m_odT > 0.f;
     if (od) {
-        if (s.fireCd <= 0.f) fire();
+        if (s.fireCd <= 0.f) { fire(); s.fireCd *= 1.f - 0.1f * up(Upg::Trigger); }
     } else if (in.fire) {
         if (m_weapon == Weapon::Laser) {
             m_laserOn = true;
@@ -514,7 +533,7 @@ void Game::updateShip(float dt, const Input& in) {
             }
             shake(0.01f);
             s.vel -= d * 40.f * dt;   // recoil
-        } else if (s.fireCd <= 0.f) fire();
+        } else if (s.fireCd <= 0.f) { fire(); s.fireCd *= 1.f - 0.1f * up(Upg::Trigger); }
     }
 
     // drones
@@ -648,6 +667,7 @@ void Game::respawnShip() {
     Ship s;
     s.invuln = RESPAWN_INVULN;
     m_ship = s;
+    if (up(Upg::AutoShield)) m_shieldT = std::max(m_shieldT, 20.f);
     m_parts.push_back({s.pos, {0, 0}, 0.5f, 0.5f, 90.f, 1, 0, 0, sf::Color::White, PType::Ring});
     m_audio.play(Sfx::Hyper, 60.f, 0.7f);
 }
@@ -737,7 +757,8 @@ void Game::killRock(Rock& rk, sf::Vector2f from, bool quiet) {
     if (rk.kind == RockKind::Gold) base = 250;
     if (rk.kind == RockKind::Angry || rk.kind == RockKind::Splitter) base *= 2;
     addScore(base, rk.pos);
-    if (m_odT <= 0.f) m_meter = std::min(1.f, m_meter + 0.011f * rk.size + (rk.kind == RockKind::Gold ? 0.1f : 0.f));
+    if (m_odT <= 0.f) m_meter = std::min(1.f, m_meter + (0.011f * rk.size + (rk.kind == RockKind::Gold ? 0.1f : 0.f)) * (1.f + 0.25f * up(Upg::Core)));
+    spawnShards(rk.pos, rk.kind == RockKind::Gold ? 12 : rk.size >= 3 ? rk.size - 1 : 1);
 
     sf::Color c = rockColor(rk);
     explosion(rk.pos, rk.r, c);
@@ -809,7 +830,8 @@ void Game::damageUfo(Ufo& u, float dmg) {
     for (int i = 0; i < 2; i++)
         m_parts.push_back({u.pos, {0, 0}, 0.4f + i * 0.2f, 0.4f + i * 0.2f, 90.f + i * 60.f, 1, 0, 0, sf::Color(120, 255, 120), PType::Ring});
     addScore(u.small ? 1000 : 200, u.pos);
-    m_meter = std::min(1.f, m_meter + 0.12f);
+    m_meter = std::min(1.f, m_meter + 0.12f * (1.f + 0.25f * up(Upg::Core)));
+    spawnShards(u.pos, u.small ? 10 : 5);
     m_audio.play(Sfx::ExplodeL, 80.f, 1.3f);
     shake(0.3f);
     if (chance(0.6f)) spawnPickup(u.pos);
@@ -837,18 +859,19 @@ void Game::spawnPickup(sf::Vector2f pos, std::optional<PickKind> kind) {
 void Game::collect(Pickup& p) {
     p.dead = true;
     const auto& info = PICKUPS[static_cast<int>(p.kind)];
+    const float pc = 1.f + 0.25f * up(Upg::PowerCell);
     switch (p.kind) {
-        case PickKind::Spread: m_weapon = Weapon::Spread; m_weaponT = WEAPON_TIME; break;
-        case PickKind::Rapid: m_weapon = Weapon::Rapid; m_weaponT = WEAPON_TIME; break;
-        case PickKind::Laser: m_weapon = Weapon::Laser; m_weaponT = WEAPON_TIME * 0.8f; break;
-        case PickKind::Homing: m_weapon = Weapon::Homing; m_weaponT = WEAPON_TIME; break;
-        case PickKind::Ricochet: m_weapon = Weapon::Ricochet; m_weaponT = WEAPON_TIME; break;
-        case PickKind::BlackHole: m_weapon = Weapon::BlackHole; m_weaponT = WEAPON_TIME; break;
-        case PickKind::Chaos: m_weapon = Weapon::Chaos; m_weaponT = WEAPON_TIME; break;
-        case PickKind::Shield: m_shieldT = 15.f; m_audio.play(Sfx::Shield); break;
-        case PickKind::Warp: m_warpT = 7.f; break;
-        case PickKind::Mega: m_megaT = 8.f; shake(0.5f); break;
-        case PickKind::Drones: m_droneT = 18.f; break;
+        case PickKind::Spread: m_weapon = Weapon::Spread; m_weaponT = WEAPON_TIME * pc; break;
+        case PickKind::Rapid: m_weapon = Weapon::Rapid; m_weaponT = WEAPON_TIME * pc; break;
+        case PickKind::Laser: m_weapon = Weapon::Laser; m_weaponT = WEAPON_TIME * 0.8f * pc; break;
+        case PickKind::Homing: m_weapon = Weapon::Homing; m_weaponT = WEAPON_TIME * pc; break;
+        case PickKind::Ricochet: m_weapon = Weapon::Ricochet; m_weaponT = WEAPON_TIME * pc; break;
+        case PickKind::BlackHole: m_weapon = Weapon::BlackHole; m_weaponT = WEAPON_TIME * pc; break;
+        case PickKind::Chaos: m_weapon = Weapon::Chaos; m_weaponT = WEAPON_TIME * pc; break;
+        case PickKind::Shield: m_shieldT = 15.f * pc; m_audio.play(Sfx::Shield); break;
+        case PickKind::Warp: m_warpT = 7.f * pc; break;
+        case PickKind::Mega: m_megaT = 8.f * pc; shake(0.5f); break;
+        case PickKind::Drones: m_droneT = 18.f * pc; break;
         case PickKind::Bomb: m_bombs = std::min(MAX_BOMBS, m_bombs + 1); break;
         case PickKind::Life: m_lives++; m_audio.play(Sfx::Life); break;
         case PickKind::Charge: m_meter = 1.f; break;
@@ -986,6 +1009,7 @@ void Game::updateBoss(float dt) {
             addScore(pts, b.pos, false);
             shout("BOSS OBLITERATED", sf::Color(255, 220, 0));
             spawnPickup(b.pos, PickKind::Life);
+            spawnShards(b.pos, 40, 2);
             for (int i = 0; i < 3; i++) spawnPickup(b.pos + randDir() * 40.f);
             m_meter = 1.f;
             m_boss.reset();
@@ -1128,6 +1152,7 @@ void Game::updateBoss(float dt) {
                     explosion(b.segs[i].pos, 30.f, sf::Color(220, 180, 140));
                     m_newRocks.push_back(makeRock(1, chance(0.3f) ? RockKind::Explosive : RockKind::Normal, b.segs[i].pos, randDir() * 150.f));
                     addScore(100, b.segs[i].pos);
+                    spawnShards(b.segs[i].pos, 1);
                     m_audio.play(Sfx::ExplodeM, 70.f);
                     b.segs.erase(b.segs.begin() + static_cast<long>(i));
                 } else i++;
@@ -1319,12 +1344,36 @@ void Game::updateWorld(float dt, float wdt) {
         if (s.alive) {
             sf::Vector2f d = wrapDelta(p.pos, s.pos);
             float l = len(d);
-            if (l < 150.f + s.r) p.vel += norm(d) * 900.f * dt;
+            if (l < 150.f * (1.f + 0.5f * up(Upg::Magnet)) + s.r) p.vel += norm(d) * 900.f * dt;
             if (l < s.r + 16.f) collect(p);
         }
         p.pos += p.vel * dt;
         wrap(p.pos, 16.f);
     }
+
+    // ---- shards (currency)
+    float shardPull = 170.f * (1.f + 0.5f * up(Upg::Magnet));
+    for (auto& sh : m_shards) {
+        sh.t += dt;
+        sh.life -= dt;
+        if (sh.life <= 0.f) sh.dead = true;
+        sh.vel *= std::pow(0.3f, dt);
+        if (s.alive) {
+            sf::Vector2f d = wrapDelta(sh.pos, s.pos);
+            float l = len(d);
+            if (l < shardPull + s.r || sh.t > 6.f) sh.vel += norm(d) * (sh.t > 6.f ? 1400.f : 1100.f) * dt;
+            if (l < s.r + 12.f) {
+                sh.dead = true;
+                m_runShards += sh.value;
+                static float lastBlip = -1.f;
+                if (m_time - lastBlip > 0.04f) { m_audio.play(Sfx::Combo, 22.f, frand(1.8f, 2.2f)); lastBlip = m_time; }
+                m_parts.push_back({sh.pos, s.vel * 0.5f, 0.25f, 0.25f, 4.f, 1, 0, 0, sf::Color(120, 230, 255), PType::Glow});
+            }
+        }
+        sh.pos += sh.vel * dt;
+        wrap(sh.pos, 8.f);
+    }
+    std::erase_if(m_shards, [](const Shard& sh) { return sh.dead; });
 
     // ---- popups
     for (auto& p : m_popups) { p.pos.y -= 40.f * dt; p.life -= dt; }
@@ -1532,4 +1581,101 @@ void Game::saveScores() {
 
 bool Game::qualifies(long score) const {
     return score > 0 && (m_scores.size() < 10 || score > m_scores.back().score);
+}
+
+// ======================================================================= currency + hangar
+
+void Game::spawnShards(sf::Vector2f pos, int count, int value) {
+    for (int i = 0; i < count; i++) {
+        Shard sh;
+        sh.pos = pos + randDir() * frand(0.f, 10.f);
+        sh.vel = randDir() * frand(60.f, 200.f);
+        sh.value = value;
+        m_shards.push_back(sh);
+    }
+}
+
+void Game::bankShards() {
+    if (m_demo || m_banked) return;
+    m_banked = true;
+    m_runShards += 5L * std::max(0, m_wave - 1);   // wave bonus
+    for (auto& sh : m_shards) m_runShards += sh.value;   // anything still floating gets swept up
+    m_shards.clear();
+    m_save.shards += m_runShards;
+    writeSave();
+}
+
+void Game::loadSave() {
+    m_save = SaveData{};
+    m_save.owned[0] = true;
+    std::ifstream f(SAVE_FILE);
+    std::string key;
+    while (f >> key) {
+        if (key == "shards") f >> m_save.shards;
+        else if (key == "skin") f >> m_save.skin;
+        else if (key == "up") { for (auto& u : m_save.up) f >> u; }
+        else if (key == "owned") { for (int i = 0; i < SKIN_COUNT; i++) { int o = 0; f >> o; m_save.owned[i] = o != 0; } }
+    }
+    for (size_t i = 0; i < m_save.up.size(); i++) m_save.up[i] = std::clamp(m_save.up[i], 0, UPGRADES[i].maxLevel);
+    m_save.owned[0] = true;
+    if (m_save.skin < 0 || m_save.skin >= SKIN_COUNT || !m_save.owned[m_save.skin]) m_save.skin = 0;
+}
+
+void Game::writeSave() {
+    std::ofstream f(SAVE_FILE);
+    f << "shards " << m_save.shards << "\nskin " << m_save.skin << "\nup";
+    for (int u : m_save.up) f << ' ' << u;
+    f << "\nowned";
+    for (bool o : m_save.owned) f << ' ' << (o ? 1 : 0);
+    f << '\n';
+}
+
+void Game::hangarKey(sf::Keyboard::Key k) {
+    using K = sf::Keyboard::Key;
+    int count = m_hangarTab == 0 ? static_cast<int>(Upg::COUNT) : SKIN_COUNT;
+    auto msg = [&](const std::string& t) { m_hangarMsg = t; m_hangarMsgT = 1.6f; };
+    if (k == K::Escape || k == K::Backspace) { m_state = State::Title; m_audio.play(Sfx::Select, 50.f); return; }
+    if (k == K::Left || k == K::Right || k == K::A || k == K::D || k == K::Tab) {
+        m_hangarTab = 1 - m_hangarTab;
+        m_hangarSel = m_hangarTab == 1 ? m_save.skin : 0;
+        m_audio.play(Sfx::Select, 50.f);
+        return;
+    }
+    if (k == K::Up || k == K::W) { m_hangarSel = (m_hangarSel + count - 1) % count; m_audio.play(Sfx::Select, 40.f, 1.3f); }
+    if (k == K::Down || k == K::S) { m_hangarSel = (m_hangarSel + 1) % count; m_audio.play(Sfx::Select, 40.f, 1.3f); }
+    if (k != K::Enter && k != K::Space) return;
+
+    if (m_hangarTab == 0) {
+        const auto& info = UPGRADES[m_hangarSel];
+        int& lvl = m_save.up[static_cast<size_t>(m_hangarSel)];
+        if (lvl >= info.maxLevel) { msg("ALREADY MAXED"); m_audio.play(Sfx::Hit, 60.f, 0.6f); return; }
+        int cost = info.cost[lvl];
+        if (m_save.shards < cost) { msg("NOT ENOUGH SHARDS"); m_audio.play(Sfx::Hit, 60.f, 0.6f); return; }
+        m_save.shards -= cost;
+        lvl++;
+        msg(std::string(info.name) + " LV " + std::to_string(lvl) + "!");
+        m_audio.play(Sfx::Life);
+    } else {
+        const auto& info = SKINS[m_hangarSel];
+        if (m_save.owned[m_hangarSel]) {
+            m_save.skin = m_hangarSel;
+            msg("EQUIPPED " + std::string(info.name));
+            m_audio.play(Sfx::Pickup);
+        } else if (m_save.shards < info.cost) {
+            msg("NOT ENOUGH SHARDS");
+            m_audio.play(Sfx::Hit, 60.f, 0.6f);
+        } else {
+            m_save.shards -= info.cost;
+            m_save.owned[m_hangarSel] = true;
+            m_save.skin = m_hangarSel;
+            msg("UNLOCKED " + std::string(info.name) + "!");
+            m_audio.play(Sfx::Life);
+        }
+    }
+    writeSave();
+}
+
+sf::Color Game::skinFlame(float t) const {
+    const auto& sk = SKINS[m_save.skin];
+    return sk.rainbow ? hsv(t * 400.f, 0.8f, 1.f) : sk.flame;
 }

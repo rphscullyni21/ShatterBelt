@@ -49,3 +49,42 @@ inline const Shout SHOUTS[] = {
     {200, "ARE YOU OKAY?!"},
     {300, "SPACE IS EMPTY NOW"},
 };
+
+// ------------------------------------------------------------------ hangar
+// Permanent upgrades, bought with shards in the Hangar.
+enum class Upg { Hull, BombBay, Thrusters, Trigger, PowerCell, Magnet, Core, DashCoils, AutoShield, COUNT };
+struct UpgInfo { const char* name; const char* desc; int maxLevel; int cost[3]; };
+inline const UpgInfo UPGRADES[] = {
+    {"HULL PLATING", "+1 STARTING LIFE PER LEVEL", 3, {150, 400, 900}},
+    {"BOMB BAY", "+1 STARTING BOMB PER LEVEL", 2, {120, 350, 0}},
+    {"THRUSTERS", "+12% ENGINE POWER AND TOP SPEED", 3, {100, 250, 500}},
+    {"HAIR TRIGGER", "FIRE 10% FASTER PER LEVEL", 3, {120, 300, 600}},
+    {"POWER CELL", "POWER-UPS LAST 25% LONGER", 3, {100, 250, 500}},
+    {"SHARD MAGNET", "PULL SHARDS AND LOOT FROM FARTHER", 3, {80, 200, 400}},
+    {"OVERDRIVE CORE", "OVERDRIVE METER FILLS 25% FASTER", 3, {150, 350, 700}},
+    {"DASH COILS", "DASH RECHARGES 25% FASTER", 2, {120, 300, 0}},
+    {"AUTO-SHIELD", "START EVERY LIFE WITH A SHIELD", 1, {800, 0, 0}},
+};
+
+// Cosmetic ship skins.
+enum class SkinStyle { Fighter, Original, Rock, Saucer };
+struct SkinInfo {
+    const char* name;
+    const char* desc;
+    int cost;
+    sf::Color hull, accent, flame;
+    SkinStyle style;
+    bool rainbow;
+};
+inline const SkinInfo SKINS[] = {
+    {"STANDARD ISSUE", "TWIN-ENGINE FIGHTER. RELIABLE.", 0, {235, 240, 250}, {230, 30, 30}, {140, 220, 255}, SkinStyle::Fighter, false},
+    {"THE ORIGINAL", "A WHITE CIRCLE WITH A RED LINE. CLASSIC.", 50, {255, 255, 255}, {255, 0, 0}, {255, 160, 60}, SkinStyle::Original, false},
+    {"CRIMSON ACE", "RED PAINT MAKES IT GO FASTER (IT DOESN'T)", 250, {220, 50, 50}, {255, 210, 60}, {255, 140, 40}, SkinStyle::Fighter, false},
+    {"STEALTH", "YOU CAN'T SEE IT. NEITHER CAN THEY.", 300, {70, 70, 90}, {170, 80, 255}, {170, 90, 255}, SkinStyle::Fighter, false},
+    {"NEON RUNNER", "BUILT FOR NIGHT DRIVES", 450, {40, 255, 230}, {255, 60, 200}, {60, 255, 230}, SkinStyle::Fighter, false},
+    {"GOLD PLATED", "FLEX ON THE ASTEROIDS", 600, {255, 205, 60}, {255, 255, 255}, {255, 230, 120}, SkinStyle::Fighter, false},
+    {"PRISM", "EVERY COLOUR AT ONCE", 1000, {255, 255, 255}, {255, 255, 255}, {255, 255, 255}, SkinStyle::Fighter, true},
+    {"STOLEN SAUCER", "THE UFOS WANT IT BACK", 1200, {110, 120, 150}, {140, 255, 120}, {140, 255, 120}, SkinStyle::Saucer, false},
+    {"LIL MOTHERROCK", "IF YOU CAN'T BEAT THEM, BE THEM", 1500, {130, 125, 135}, {255, 60, 40}, {255, 120, 60}, SkinStyle::Rock, false},
+};
+constexpr int SKIN_COUNT = static_cast<int>(sizeof(SKINS) / sizeof(SKINS[0]));

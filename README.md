@@ -59,7 +59,8 @@ assignment this game grew out of.*
 | F11 | Fullscreen |
 | M | Mute |
 
-Leave the title screen alone for a few seconds and an attract-mode demo plays itself.
+On the title screen, use ↑/↓ and Enter to pick START, HANGAR or QUIT (Space always starts a run).
+Leave it alone for a few seconds and an attract-mode demo plays itself.
 
 ---
 
@@ -107,6 +108,29 @@ the whole screen turns into a rave.
 | 1 | 1UP | |
 | C | Overdrive Charge | fills the meter |
 
+### Shards, the Hangar, upgrades and skins
+Smashed rocks, saucers and bosses drop **shards** (little glowing crystals). Fly near them to
+collect them. Gold rocks and bosses drop a lot. You also get a wave bonus when a run ends.
+Shards are saved between runs (in `shatterbelt_save.txt`), and you spend them in the
+**Hangar** from the title menu.
+
+**Upgrades** (permanent):
+| Upgrade | Effect | Levels |
+|---|---|---|
+| Hull Plating | +1 starting life | 3 |
+| Bomb Bay | +1 starting bomb | 2 |
+| Thrusters | +12% engine power and top speed | 3 |
+| Hair Trigger | fire 10% faster | 3 |
+| Power Cell | power-ups last 25% longer | 3 |
+| Shard Magnet | pull shards and loot from farther away | 3 |
+| Overdrive Core | Overdrive meter fills 25% faster | 3 |
+| Dash Coils | dash recharges 25% faster | 2 |
+| Auto-Shield | start every life with a shield | 1 |
+
+**Ship skins** (cosmetic): Standard Issue, The Original (the CS 162 white circle with the red
+line, for old times' sake), Crimson Ace, Stealth, Neon Runner, Gold Plated, Prism (rainbow),
+Stolen Saucer, and Lil Motherrock (you're a rock with a face).
+
 ### UFOs
 Big saucers spray bullets randomly. Small saucers aim. Both drop loot.
 
@@ -149,7 +173,7 @@ to the `.exe` too (including `sfml-audio-3.dll`, which the original didn't need)
 
 ### Testing flags
 `--wave N` starts on wave N (5, 10 and 15 are bosses), `--demo` starts an autopilot run,
-`--mutator N` forces a mutator (1 to 10), `--lives N`, `--mute`.
+`--mutator N` forces a mutator (1 to 10), `--lives N`, `--hangar 0|1` opens the Hangar, `--mute`.
 
 ---
 

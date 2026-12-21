@@ -8,6 +8,7 @@
 // Game name lives here so it's a one-line change.
 constexpr const char* GAME_TITLE = "SHATTERBELT";
 constexpr const char* SCORE_FILE = "shatterbelt_scores.txt";
+constexpr const char* SAVE_FILE = "shatterbelt_save.txt";
 
 constexpr float W = 1280.f;          // logical screen width
 constexpr float H = 720.f;           // logical screen height

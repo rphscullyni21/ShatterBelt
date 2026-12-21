@@ -26,6 +26,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--quit-after")) opt.quitAfter = static_cast<float>(std::atof(next()));
         else if (!std::strcmp(argv[i], "--shots")) opt.shotDir = next();
         else if (!std::strcmp(argv[i], "--mutator")) opt.forceMutator = std::atoi(next());
+        else if (!std::strcmp(argv[i], "--hangar")) opt.hangarTab = std::atoi(next());
         else if (!std::strcmp(argv[i], "--lives")) opt.lives = std::atoi(next());
         else if (!std::strcmp(argv[i], "--shot-every")) opt.shotEvery = static_cast<float>(std::atof(next()));
     }
