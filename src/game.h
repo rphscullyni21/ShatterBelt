@@ -1,0 +1,286 @@
+/*
+ *   File: game.h
+ *   Asteroids: OVERDRIVE - all game objects and the Game class.
+ */
+#pragma once
+#include <SFML/Graphics.hpp>
+#include <deque>
+#include <optional>
+#include <string>
+#include <vector>
+#include "audio.h"
+#include "constants.h"
+#include "draw.h"
+
+// ----------------------------------------------------------------- objects
+
+enum class RockKind { Normal, Explosive, Gold, Ice, Angry, Splitter };
+
+struct Rock {
+    sf::Vector2f pos, vel;
+    int size = 3;                 // 1 small .. 3 large, 4 = MEGA
+    RockKind kind = RockKind::Normal;
+    float r = 50.f, hp = 1.f;
+    float rot = 0.f, spin = 0.f;
+    float flash = 0.f, age = 0.f;
+    std::vector<sf::Vector2f> shape;   // unit polygon
+    bool dead = false;
+};
+
+enum class Weapon { Blaster, Spread, Rapid, Laser, Homing, Ricochet, BlackHole, Chaos, COUNT };
+enum class PickKind { Spread, Rapid, Laser, Homing, Ricochet, BlackHole, Chaos, Shield, Warp, Mega, Drones, Bomb, Life, Charge, COUNT };
+enum class BulletKind { Photon, Homing, Ricochet, Orb, Enemy, Chunk };
+
+struct Bullet {
+    sf::Vector2f pos, vel;
+    float life = 1.f, r = 3.f, dmg = 1.f, age = 0.f;
+    sf::Color col = sf::Color::Yellow;
+    BulletKind kind = BulletKind::Photon;
+    int pierce = 0;
+    bool dead = false;
+};
+
+struct Singularity { sf::Vector2f pos; float life, maxLife; };
+
+struct Ufo {
+    sf::Vector2f pos, vel;
+    bool small = false;
+    float hp = 3.f, fireT = 1.f, t = 0.f, flash = 0.f, turnT = 2.f;
+    bool dead = false;
+};
+
+struct Pickup {
+    sf::Vector2f pos, vel;
+    PickKind kind;
+    float life = 11.f, t = 0.f;
+    bool dead = false;
+};
+
+enum class PType { Spark, Glow, Ring, Debris, Smoke };
+
+struct Particle {
+    sf::Vector2f pos, vel;
+    float life, maxLife, size, drag = 1.f, rot = 0.f, spin = 0.f;
+    sf::Color col;
+    PType type = PType::Spark;
+    bool additive = true;
+};
+
+struct Popup {
+    sf::Vector2f pos;
+    std::string text;
+    sf::Color col;
+    float life, maxLife;
+    unsigned size;
+};
+
+struct Blast {          // delayed explosion, used for chain reactions and boss death throes
+    sf::Vector2f pos;
+    float delay, radius;
+    bool hurtsShip;
+    bool big;
+};
+
+struct Star { sf::Vector2f pos; float depth, tw; };
+
+struct Segment { sf::Vector2f pos; float r, hp, flash = 0.f; };
+
+enum class BossKind { MotherRock, Saucerzilla, RockWorm };
+
+struct Boss {
+    BossKind kind;
+    std::string name;
+    sf::Vector2f pos, vel, target;
+    float hp, maxHp, r;
+    float t = 0.f, attackT = 2.5f, flash = 0.f, enter = 0.f;
+    int attack = 0;
+    float charge = 0.f, chargeT = 0.f;      // MotherRock dash
+    float mouth = 0.f;
+    float beamAngle = 0.f, beamWarn = 0.f, beamOn = 0.f;   // Saucerzilla death ray
+    float spiralT = 0.f, spiralAng = 0.f;
+    float heading = 90.f;                   // RockWorm
+    std::vector<sf::Vector2f> shape;
+    std::vector<Segment> segs;
+    std::deque<sf::Vector2f> trail;
+    bool dying = false;
+    float dieT = 0.f;
+};
+
+enum class Mutator {
+    None, Disco, GravityWell, BulletHell, MegaRocks, SpeedDemon,
+    EverythingExplodes, BounceHouse, MeteorShower, Pinata, LightsOut, COUNT
+};
+
+struct Ship {
+    sf::Vector2f pos{W / 2, H / 2}, vel{0, 0};
+    float angle = -90.f, r = SHIP_RADIUS;
+    bool alive = true, thrusting = false;
+    float invuln = 0.f, dashCd = 0.f, dashT = 0.f, hyperCd = 0.f, fireCd = 0.f;
+    float explodeR = 0.f;   // the original red expanding-circle death, kept
+    float respawnT = 0.f;
+};
+
+struct Input {
+    bool left = false, right = false, thrust = false, fire = false;
+    bool dash = false, bomb = false, overdrive = false, hyper = false;   // edge-triggered
+};
+
+struct HighScore { std::string name; long score; int wave; };
+
+enum class State { Title, Playing, Paused, GameOver };
+enum class Phase { Intro, Active, Clear, BossIntro };
+
+struct Options {
+    bool demo = false;          // autopilot from frame one
+    int startWave = 1;
+    float quitAfter = -1.f;     // seconds, for automated runs
+    std::string shotDir;        // save a screenshot every shotEvery seconds
+    float shotEvery = 2.f;
+    bool noAudio = false;
+    int forceMutator = 0;       // testing: force a wave mutator
+    int lives = START_LIVES;
+};
+
+// ----------------------------------------------------------------- game
+
+class Game {
+public:
+    explicit Game(const Options& opt);
+    void run();
+
+private:
+    // flow
+    void newRun(bool demo);
+    void toTitle();
+    void startWave(int n);
+    void update(float dt);
+    void updatePlaying(float dt);
+    void handleEvent(const sf::Event& ev);
+
+    // player
+    Input readInput();
+    Input botInput();
+    void updateShip(float dt, const Input& in);
+    void fire();
+    void spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::Color col, float life, float r = 3.f, float dmg = 1.f, int pierce = 0);
+    void killShip();
+    void respawnShip();
+    void useBomb();
+    void startOverdrive();
+    bool shipVulnerable() const;
+    float shipRadius() const;
+
+    // world
+    Rock makeRock(int size, RockKind kind, sf::Vector2f pos, sf::Vector2f vel);
+    RockKind randomRockKind();
+    void damageRock(Rock& rk, float dmg, sf::Vector2f from);
+    void killRock(Rock& rk, sf::Vector2f from, bool quiet = false);
+    void spawnUfo(bool small);
+    void damageUfo(Ufo& u, float dmg);
+    void spawnPickup(sf::Vector2f pos, std::optional<PickKind> kind = std::nullopt);
+    void collect(Pickup& p);
+    void spawnBoss(int cycle);
+    void updateBoss(float dt);
+    void damageBoss(float dmg, sf::Vector2f at);
+    void blast(sf::Vector2f pos, float radius, bool hurtsShip, bool big);
+    void updateWorld(float dt, float wdt);
+    void collisions();
+    std::optional<sf::Vector2f> nearestTarget(sf::Vector2f from, float maxDist = 1e9f);
+
+    // scoring
+    void addScore(long base, sf::Vector2f at, bool comboKill = true);
+    void popup(sf::Vector2f pos, const std::string& text, sf::Color col, unsigned size = 16, float life = 0.9f);
+    void shout(const std::string& text, sf::Color col);
+
+    // fx
+    void explosion(sf::Vector2f pos, float size, sf::Color col);
+    void sparks(sf::Vector2f pos, int n, sf::Color col, float speed, float life = 0.5f);
+    void shake(float amount) { m_trauma = std::min(1.f, m_trauma + amount); }
+    void updateParticles(float dt);
+
+    // rendering
+    void render();
+    void drawWorld();
+    void drawHud();
+    void drawTitle();
+    void drawGameOver();
+    void drawShipShape(gfx::VA& va, gfx::VA& glow, sf::Vector2f pos, float angle, float r, sf::Color body, float alpha);
+    void text(const std::string& s, sf::Vector2f pos, unsigned size, sf::Color col, float align = 0.f, float outline = 0.f);
+    sf::Color rockColor(const Rock& rk) const;
+    void setupPost();
+    void updateLetterbox();
+
+    // persistence
+    void loadScores();
+    void saveScores();
+    bool qualifies(long score) const;
+
+    // ------------------------------------------------------------- data
+    Options m_opt;
+    sf::RenderWindow m_window;
+    sf::RenderTexture m_scene, m_bloomA, m_bloomB;
+    sf::Shader m_blur, m_post, m_bright;
+    sf::View m_letterbox;
+    bool m_shaders = false;
+    bool m_crt = true;
+    bool m_fullscreen = false;
+    sf::Font m_font;
+    Audio m_audio;
+
+    gfx::VA m_bg{sf::PrimitiveType::Triangles};     // additive background
+    gfx::VA m_main{sf::PrimitiveType::Triangles};   // alpha-blended solids
+    gfx::VA m_fx{sf::PrimitiveType::Triangles};     // additive glow / particles
+    gfx::VA m_top{sf::PrimitiveType::Triangles};    // HUD shapes
+
+    State m_state = State::Title;
+    Phase m_phase = Phase::Intro;
+    float m_phaseT = 0.f;
+    float m_time = 0.f, m_stateT = 0.f, m_idleT = 0.f;
+    bool m_demo = false;
+    float m_hitstop = 0.f, m_slowmo = 0.f, m_trauma = 0.f, m_flash = 0.f, m_aberr = 0.f;
+    sf::Color m_flashCol = sf::Color::White;
+    sf::Vector2f m_shakeOff;
+    float m_shotT = 0.f;
+    int m_shotN = 0;
+
+    Ship m_ship;
+    std::vector<Rock> m_rocks, m_newRocks;
+    std::vector<Bullet> m_bullets;
+    std::vector<Singularity> m_holes;
+    std::vector<Ufo> m_ufos;
+    std::vector<Pickup> m_pickups;
+    std::vector<Particle> m_parts;
+    std::vector<Popup> m_popups;
+    std::vector<Blast> m_blasts;
+    std::vector<Star> m_stars;
+    std::optional<Boss> m_boss;
+
+    // run state
+    long m_score = 0, m_nextLife = EXTRA_LIFE_EVERY;
+    int m_lives = START_LIVES, m_bombs = START_BOMBS, m_wave = 1;
+    int m_combo = 0, m_bestCombo = 0, m_kills = 0, m_lastShout = 0;
+    float m_comboT = 0.f, m_meter = 0.f;
+    Weapon m_weapon = Weapon::Blaster;
+    float m_weaponT = 0.f;
+    float m_shieldT = 0.f, m_warpT = 0.f, m_megaT = 0.f, m_droneT = 0.f, m_droneFire = 0.f, m_odT = 0.f;
+    bool m_laserOn = false;
+    sf::Vector2f m_laserEnd;
+    bool m_tookDamage = false;
+    Mutator m_mut = Mutator::None;
+    float m_meteorT = 0.f, m_ufoT = 20.f;
+    float m_bombWave = -1.f;           // radius of the bomb shockwave while expanding
+    sf::Vector2f m_bombPos;
+    std::string m_banner, m_subBanner, m_shout;
+    sf::Color m_shoutCol;
+    float m_shoutT = 0.f;
+
+    // input edges (from events)
+    bool m_pDash = false, m_pBomb = false, m_pOd = false, m_pHyper = false;
+
+    // high scores
+    std::vector<HighScore> m_scores;
+    bool m_entering = false;
+    std::string m_initials;
+    int m_newRank = -1;
+    int m_titleSel = 0;
+};

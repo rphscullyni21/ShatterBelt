@@ -1,0 +1,152 @@
+# ASTEROIDS: OVERDRIVE
+
+![Asteroids: Overdrive gameplay](preview.gif)
+
+This is the new version of the Asteroids game I made for **CS 162 (Computer Science II) at
+Clackamas Community College**. The original was Assignment 3.2, a dynamic memory and classes
+project in C++ and SFML
+([original code here](https://github.com/rphscullyni21/Computer-Science-II/tree/main/Asteroids)).
+After the class I rebuilt it into a full arcade game.
+
+It's the same game at heart. The white ship with the red nose, the grey rocks, the yellow photon
+torpedoes, the red explosion circle, the 10/20/40 scoring and the `Game Over!` screen with the
+pulsing orange Y/N prompt are all still here. Now there are also waves, bosses, power-ups, combos,
+screen shake, bloom, synthesized chiptune music and sound effects, and a lot of chaos.
+
+It's still C++ and SFML 3, like the original.
+
+---
+
+## Controls
+
+| Key | Action |
+|-----|--------|
+| ← → / A D | Rotate |
+| ↑ / W | Thrust |
+| Space / Z (hold) | Fire |
+| Shift | Dash (you're invincible while dashing) |
+| X | Bomb: screen-clearing shockwave |
+| C | OVERDRIVE (when the meter is full) |
+| ↓ / S | Hyperspace |
+| P / Esc | Pause |
+| F2 | Toggle CRT filter |
+| F11 | Fullscreen |
+| M | Mute |
+
+Leave the title screen alone for a few seconds and an attract-mode demo plays itself.
+
+---
+
+## What's in it
+
+### Combos and scoring
+- Original scoring kept: large rock 10, medium 20, small 40.
+- Kill rocks within 1.6 s of each other to build a combo. Every 5 kills adds to the
+  multiplier, up to **x16**.
+- Combo milestones get shouted at you (ROCK AND ROLL!, STONE COLD!, GEOLOGICAL EVENT!...).
+- Wave clear bonus, tripled if you didn't get hit. Extra life every 30,000.
+- Top 10 high scores with 3-letter initials, saved to `asteroids_overdrive_scores.txt`.
+
+### OVERDRIVE
+Kills fill the meter. Press **C** when it's full: 8 seconds of invincibility, a 7-way
+rainbow auto-fire plus homing missiles, ramming kills, double score, faster music and
+the whole screen turns into a rave.
+
+### Rock types
+| Rock | What it does |
+|------|--------------|
+| Grey | The classic. Splits in two. |
+| Explosive (red, glowing) | Blows up and takes nearby rocks with it. Chain reactions! It can hurt you too. |
+| Gold | Takes 4 hits, runs away from you, worth 250 and always drops a power-up. |
+| Ice | Shatters into 6 fast shards. |
+| Angry (has a face) | Chases you. Its kids are also angry. |
+| Splitter (purple) | Splits into 4 instead of 2. |
+| MEGA | Huge, 7 hits, splits into 3 large rocks. |
+
+### Power-ups (hexagons)
+| | Power-up | |
+|---|---|---|
+| W | Spread Shot | 5-way fan |
+| R | Rapid Fire | bullet hose |
+| L | Mega Laser | continuous beam that pierces everything |
+| H | Homing Swarm | seeking missiles |
+| Z | Ricochet | bounces off walls and rocks |
+| O | Black Hole Gun | fires an orb that collapses into a singularity and eats rocks |
+| ? | Chaos Cannon | random weapon every shot, random colors, random everything |
+| S | Shield | absorbs one hit |
+| T | Time Warp | everything but you slows down |
+| M | Mega Ship | your ship gets 3x bigger and rams rocks to death |
+| D | Drones | two orbiting turrets |
+| X | +1 Bomb | |
+| 1 | 1UP | |
+| C | Overdrive Charge | fills the meter |
+
+### UFOs
+Big saucers spray bullets randomly. Small saucers aim. Both drop loot.
+
+### Wave mutators
+From wave 3 on, a wave can roll a modifier:
+DISCO INFERNO, GRAVITY WELL, BULLET HELL, MEGA ROCKS, SPEED DEMON, EVERYTHING EXPLODES,
+BOUNCE HOUSE, METEOR SHOWER, PINATA, LIGHTS OUT.
+
+### Bosses (every 5th wave, then they come back stronger)
+- **Wave 5: THE MOTHERROCK.** A giant asteroid with a face. Spits rocks, fires rock rings,
+  and charges at you. Gets angry (red eyes) at half health.
+- **Wave 10: SAUCERZILLA.** Mothership with a bullet spiral, a sweeping death ray, and
+  saucer reinforcements.
+- **Wave 15: THE ROCKWORM.** A giant snake of asteroids. Only the head takes real damage,
+  but you can shoot segments off it (and they turn into rocks).
+
+### Juice
+Screen shake, hit-stop, slow motion on death, particles everywhere, bloom, chromatic
+aberration, an optional CRT filter, and a parallax starfield. Every sound and both music
+tracks are synthesized in code at startup, so there are no audio files.
+
+---
+
+## Building
+
+### Easiest: CMake (any OS)
+```
+cmake -S . -B build
+cmake --build build --config Release
+```
+If SFML 3 isn't installed, CMake downloads and builds it for you (takes a few minutes the
+first time). Run `build/asteroids_overdrive` (or `build\Release\asteroids_overdrive.exe`).
+
+### Same way as the original assignment (g++ with your own SFML 3)
+```
+g++ -std=c++20 -O2 src/main.cpp src/game.cpp src/render.cpp src/audio.cpp -I "SFML/include" -L "SFML/lib" -lsfml-graphics -lsfml-window -lsfml-audio -lsfml-system -o asteroids_overdrive
+```
+Keep the `assets` folder next to the executable. On Windows, copy the SFML `.dll` files next
+to the `.exe` too (including `sfml-audio-3.dll`, which the original didn't need).
+
+### Testing flags
+`--wave N` starts on wave N (5, 10 and 15 are bosses), `--demo` starts an autopilot run,
+`--mutator N` forces a mutator (1 to 10), `--lives N`, `--mute`.
+
+---
+
+## Project structure
+```
+src/
+  constants.h   tuning values
+  util.h        math, random, colors
+  draw.h        batched shape drawing (circles, lines, glows, polygons)
+  tables.h      power-up / mutator / shout tables
+  audio.h/.cpp  synthesizer, sound effects, the two music tracks
+  game.h        all game objects and the Game class
+  game.cpp      game flow, ship, weapons, rocks, UFOs, bosses, scoring
+  render.cpp    world, HUD, menus, bloom + CRT post-processing
+  main.cpp      command line + startup
+assets/
+  PressStart2P-Regular.ttf  (OFL, see OFL.txt)
+```
+
+## What changed from the original under the hood
+The assignment required raw `new`/`delete` and fixed pointer arrays, so that's how the
+original was written. The remake uses `std::vector` of plain objects instead, since there
+can be thousands of particles and hundreds of bullets at once. The `SpaceObject` class was
+split into dedicated structs (Ship, Rock, Bullet, Ufo, Boss...) so each kind can have its
+own behavior. Physics moved from per-frame to per-second units on a fixed 60 Hz timestep,
+and the screen grew from 800x600 to 1280x720 (it scales to any window size).

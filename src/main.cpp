@@ -1,0 +1,42 @@
+/*
+ *   File: main.cpp
+ *   ASTEROIDS: OVERDRIVE
+ *   A remix of the CS162 Assignment 3.2 Asteroids clone, turned up to eleven.
+ *
+ *   Command line (all optional, mostly for testing):
+ *     --demo            start straight into an autopilot run
+ *     --wave N          start on wave N (5, 10, 15 are bosses)
+ *     --mute            no audio
+ *     --quit-after S    close after S seconds
+ *     --shots DIR       save a screenshot every --shot-every seconds (default 2)
+ */
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <iostream>
+#include "game.h"
+
+int main(int argc, char** argv) {
+    Options opt;
+    for (int i = 1; i < argc; i++) {
+        auto next = [&]() -> const char* { return i + 1 < argc ? argv[++i] : ""; };
+        if (!std::strcmp(argv[i], "--demo")) opt.demo = true;
+        else if (!std::strcmp(argv[i], "--wave")) opt.startWave = std::atoi(next());
+        else if (!std::strcmp(argv[i], "--mute")) opt.noAudio = true;
+        else if (!std::strcmp(argv[i], "--quit-after")) opt.quitAfter = static_cast<float>(std::atof(next()));
+        else if (!std::strcmp(argv[i], "--shots")) opt.shotDir = next();
+        else if (!std::strcmp(argv[i], "--mutator")) opt.forceMutator = std::atoi(next());
+        else if (!std::strcmp(argv[i], "--lives")) opt.lives = std::atoi(next());
+        else if (!std::strcmp(argv[i], "--shot-every")) opt.shotEvery = static_cast<float>(std::atof(next()));
+    }
+    // Run from the folder that holds the executable so assets/ and the score file are found
+    // no matter where the game is launched from.
+    std::error_code ec;
+    auto exeDir = std::filesystem::absolute(argv[0], ec).parent_path();
+    if (!ec && std::filesystem::exists(exeDir / "assets")) std::filesystem::current_path(exeDir, ec);
+    else if (!ec && std::filesystem::exists(exeDir.parent_path() / "assets")) std::filesystem::current_path(exeDir.parent_path(), ec);
+
+    Game game(opt);
+    game.run();
+    return 0;
+}
