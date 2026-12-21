@@ -47,18 +47,29 @@ assignment this game grew out of.*
 
 Keyboard, mouse and gamepad all work. Every menu can be clicked with the mouse.
 
-**Solo**
-| Keyboard | Xbox-style gamepad | Action |
-|----------|--------------------|--------|
-| ← → / A D | Left stick / d-pad | Rotate |
-| ↑ / W | Stick up, RB or either trigger | Thrust |
-| Space / Z (hold) | A | Fire |
-| Shift | B | Dash (you're invincible while dashing) |
-| X | X | Bomb: screen-clearing shockwave |
-| C | Y | OVERDRIVE (when the meter is full) |
-| ↓ / S | LB | Hyperspace (or the Wormhole once you buy it) |
-| P / Esc | Start | Pause |
-| F2 / F11 / M | | CRT filter / fullscreen / mute |
+**Solo** (these are the defaults. Every action can be rebound, see Button map below)
+| Keyboard | PlayStation pad | Xbox pad | Action |
+|----------|-----------------|----------|--------|
+| A D / ← → | Left stick / d-pad | Left stick / d-pad | Rotate |
+| W / ↑ | R2 | RT | Thrust |
+| Space / Z (hold) | Cross | A | Fire |
+| Left Shift | Circle | B | Dash (you're invincible while dashing) |
+| Q / X | Square | X | Bomb: screen-clearing shockwave |
+| E / C | Triangle | Y | OVERDRIVE (when the meter is full) |
+| S / ↓ | L1 | LB | Hyperspace (or the Wormhole once you buy it) |
+| P / Esc | Options | Menu (Start) | Pause |
+| F2 / F11 / M | | | CRT filter / fullscreen / mute |
+
+**Mouse**: a crosshair follows the cursor and the ship turns to face it. Left click fires, right
+click thrusts. You can turn the crosshair off in Settings > Controls.
+
+**Weapon bar**: the bar along the bottom of the screen shows Fire, Dash, Bomb, Overdrive and
+Hyperspace, each with its cooldown or ammo and the key or button it's bound to. The labels
+switch between keyboard and PlayStation or Xbox names depending on what you last touched.
+
+**Button map**: Settings > Controls > Button Map lists every action with a keyboard column and a
+controller column. Pick one, press Enter, then press the new key or button. There's a Reset to
+defaults row. PS4/PS5 and Xbox pads are detected and get their own layouts, on Windows and Linux.
 
 **Couch co-op (2 players, one screen)**: pick PLAYERS: 2 on the title screen.
 | | Player 1 | Player 2 |
@@ -148,10 +159,48 @@ camera pushing in on the boss as it enters, and a name card with its own tagline
 Esc, P or Start pauses at any time: Resume, Settings or Quit to Title.
 
 ### Settings
-Fullscreen or windowed, window size (720p up to 1440p), music and sound volume, CRT filter,
-bloom, screen shake (off / low / full), particles (high, or low for older PCs) and an FPS
-counter. Saved to `shatterbelt_settings.txt`. If the game stutters on your PC, turn bloom off
-and particles to low.
+Open from the title screen or the pause menu. Six tabs (Tab, Q/E or the pad's bumpers switch):
+- **Video**: fullscreen or windowed, window size (720p up to 1440p), CRT filter, bloom, particles
+  (low for older PCs), FPS counter.
+- **Audio**: music and sound volume.
+- **Controls**: button map, steering speed (turning sensitivity), stick deadzone, mouse crosshair.
+- **Gameplay**: ghost wingman on/off, instant replay on/off.
+- **Accessibility**: color-blind filter (protanopia, deuteranopia, tritanopia), screen shake
+  (off / low / full), screen flashes (turn off for softer flashes), color fringing, motion blur.
+- **Guide**: How to Play (shows your current bindings), Power-ups, and The Story.
+
+Saved to `shatterbelt_settings.txt`. If the game stutters on your PC, turn bloom off and particles
+to low.
+
+### Loot boxes
+Every so often a glowing crate drifts in (gold rocks drop them more). Shoot it or ram it to crack
+it open, then fly over the star that pops out to grab the prize. Prizes: a shard jackpot, a double
+power-up drop, +2 bombs, a full Overdrive meter, a shield, or an extra life. And, rarely:
+
+- **GOD MODE**: 15 seconds of invincibility, ramming, double damage and faster fire. It can show up
+  once per run. The odds go up when you need it and have earned it: 3% per box normally, 8% if
+  you're on your last life *or* past half your best score, and 35% if both.
+- **GHOST WINGMAN**: a translucent CPU ship that flies and shoots beside you for 30 seconds. It's
+  most likely during boss fights (35%), rarer in normal waves (10%) and rare in Boss Rush (5%).
+  It's strongest in Arcade, weaker in the Daily, and weakest in Boss Rush. In Arcade you can give
+  it Hangar upgrades (below). Turn it off in Settings > Gameplay.
+- **THE ANTIMATTER BOMB**: a legendary weapon only spoken about in myth. Roughly 1 box in 400,
+  at most once per run. Grab it and the screen whites out for a few seconds, every enemy on
+  screen is destroyed (you get all their points), you get a 20,000 point bonus, and your lives,
+  bombs and Overdrive are topped off. With screen flashes turned off, the white-out is much softer.
+
+### Instant replay
+The game keeps the last 12 seconds of every run. On the Game Over screen, press R (or click
+WATCH REPLAY) to watch it, then SAVE AS GIF writes `shatterbelt_replay_<date>_<time>.gif` next to
+the game, ready to post anywhere. Turn recording off in Settings > Gameplay if you want.
+
+### The story
+The title screen now shows **Legends of the Belt** (the rare stuff worth chasing) and pages from
+**the logbook**. The short version: Kessra was a planet until somebody built the first antimatter
+bomb. What was left became the Shatterbelt, a ring of rock that never stops moving. Pilots fly it
+for shards, crystal from Kessra's core. The big ones came later, and one of them ate a whole
+planet. Old pilots swear a second bomb was built, and nobody knows where it drifts. The full
+version is in Settings > Guide > The Story.
 
 ### Combos and scoring
 - Original scoring kept: large rock 10, medium 20, small 40.
@@ -214,6 +263,9 @@ Shards are saved between runs (in `shatterbelt_save.txt`), and you spend them in
 | Overdrive Core | Overdrive meter fills 25% faster | 3 |
 | Dash Coils | dash recharges 25% faster | 2 |
 | Auto-Shield | start every life with a shield | 1 |
+| Wingman Firepower | ghost wingman hits 25% harder (Arcade only) | 3 |
+| Wingman Shifts | ghost wingman stays 10 seconds longer (Arcade only) | 3 |
+| Wingman Beacon | ghost wingman shows up more often in loot boxes (Arcade only) | 2 |
 
 **Ship skins** (cosmetic): Standard Issue, The Original (the CS 162 white circle with the red
 line, for old times' sake), Crimson Ace, Stealth, Neon Runner, Gold Plated, Prism (rainbow),
@@ -264,7 +316,9 @@ to the `.exe` too (including `sfml-audio-3.dll`, which the original didn't need)
 `--wave N` starts on wave N (5, 10 and 15 are bosses), `--demo` starts an autopilot run,
 `--mutator N` forces a mutator (1 to 10), `--lives N`, `--hangar 0|1` opens the Hangar, `--mute`,
 `--players 2` (co-op), `--level N` (start at pilot level N), `--mode 0|1|2` (arcade, boss rush, daily), `--bot` (a real run flown by
-the autopilot, so saves and achievements count), `--screen settings|achievements`.
+the autopilot, so saves and achievements count), `--screen settings|achievements`,
+`--prize N` (the first loot box opens early with prize N: 6 god mode, 7 wingman, 8 antimatter bomb),
+`--end-after S` (end the run after S seconds, to test game over and the replay).
 
 ---
 
@@ -279,7 +333,8 @@ src/
   game.h        all game objects and the Game class
   game.cpp      game flow, ship, weapons, rocks, UFOs, bosses, scoring
   render.cpp    world, HUD, menus, bloom + CRT post-processing
-  meta.cpp      gamepad + mouse menus, modes, achievements, settings, save file
+  meta.cpp      gamepad layouts + button map, mouse menus, modes, achievements, settings, save file
+  replay.cpp    instant replay recording and the GIF encoder
   main.cpp      command line + startup
 assets/
   PressStart2P-Regular.ttf  (OFL, see OFL.txt)

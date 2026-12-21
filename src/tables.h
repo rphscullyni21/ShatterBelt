@@ -52,7 +52,7 @@ inline const Shout SHOUTS[] = {
 
 // ------------------------------------------------------------------ hangar
 // Permanent upgrades, bought with shards in the Hangar.
-enum class Upg { Hull, BombBay, Thrusters, Trigger, PowerCell, Magnet, Core, DashCoils, AutoShield, COUNT };
+enum class Upg { Hull, BombBay, Thrusters, Trigger, PowerCell, Magnet, Core, DashCoils, AutoShield, GhostPower, GhostTime, GhostBeacon, COUNT };
 struct UpgInfo { const char* name; const char* desc; int maxLevel; int cost[3]; };
 inline const UpgInfo UPGRADES[] = {
     {"HULL PLATING", "+1 STARTING LIFE PER LEVEL", 3, {150, 400, 900}},
@@ -64,6 +64,9 @@ inline const UpgInfo UPGRADES[] = {
     {"OVERDRIVE CORE", "OVERDRIVE METER FILLS 25% FASTER", 3, {150, 350, 700}},
     {"DASH COILS", "DASH RECHARGES 25% FASTER", 2, {120, 300, 0}},
     {"AUTO-SHIELD", "START EVERY LIFE WITH A SHIELD", 1, {800, 0, 0}},
+    {"WINGMAN FIREPOWER", "GHOST WINGMAN HITS 25% HARDER (ARCADE)", 3, {200, 450, 900}},
+    {"WINGMAN SHIFTS", "GHOST WINGMAN STAYS 10S LONGER (ARCADE)", 3, {150, 350, 700}},
+    {"WINGMAN BEACON", "LOOT BOXES PICK THE WINGMAN MORE (ARCADE)", 2, {250, 600, 0}},
 };
 
 // Cosmetic ship skins.
@@ -125,6 +128,23 @@ inline const BossCard BOSS_CARDS[] = {   // indexed by BossKind
     {"300 METRES OF ANGRY GRAVEL.", {255, 170, 80}},
 };
 
+// ------------------------------------------------------------------ lore
+// A light backstory, shown a card at a time on the title screen and in full in Settings > Guide.
+struct LoreCard { const char* title; const char* body; sf::Color col; };
+inline const LoreCard LEGENDS[] = {   // title screen, left: the rare stuff worth chasing
+    {"ANTIMATTER BOMB", "A LEGENDARY WEAPON ONLY\nSPOKEN ABOUT IN MYTH.\nSOME SAY IT SLEEPS IN A\nLOOT BOX, WAITING.", {230, 210, 255}},
+    {"GOD MODE", "15 SECONDS WHERE NOTHING\nCAN TOUCH YOU. LOOT BOXES\nFAVOUR THE DESPERATE.", {255, 230, 120}},
+    {"GHOST WINGMAN", "A PILOT LOST IN THE BELT\nFLIES BESIDE YOU AGAIN.\nFOR A LITTLE WHILE.", {140, 220, 255}},
+    {"WORMHOLE DRIVE", "TEAR A HOLE IN SPACE AND\nCOME OUT SWINGING.\nPILOT LEVEL 10 AND UP.", {200, 120, 255}},
+};
+inline const LoreCard LORE[] = {   // title screen, right, and the STORY guide page
+    {"KESSRA", "KESSRA WAS A PLANET ONCE.\nTHEN SOMEBODY BUILT THE\nFIRST ANTIMATTER BOMB.", {255, 170, 90}},
+    {"THE BELT", "WHAT WAS LEFT BECAME THE\nSHATTERBELT: A RING OF\nROCK THAT NEVER STOPS.", {200, 200, 220}},
+    {"SHARD RUNNERS", "PILOTS FLY IT FOR SHARDS,\nCRYSTAL FROM KESSRA'S\nCORE. IT PAYS. BARELY.", {120, 230, 255}},
+    {"THE BIG ONES", "THE BIG ONES CAME LATER.\nONE ATE A WHOLE PLANET.\nIT IS STILL HUNGRY.", {255, 90, 70}},
+    {"THE SECOND BOMB", "OLD PILOTS SWEAR A SECOND\nBOMB WAS BUILT. NOBODY\nKNOWS WHERE IT DRIFTS.", {230, 210, 255}},
+};
+
 // ------------------------------------------------------------------ level-up perks
 // Every pilot level-up pauses the game and offers three perks bought with shards (or skip).
 // Tier 0 = ammo (cheap, this run), 1 = ship (pricey, this run), 2 = special (expensive, permanent).
@@ -146,6 +166,18 @@ inline const PerkInfo PERKS[] = {
 };
 constexpr int PERK_COUNT = static_cast<int>(Perk::COUNT);
 inline const char* TIER_NAMES[] = {"AMMO - THIS RUN", "SHIP - THIS RUN", "SPECIAL - FOREVER"};
+
+// ------------------------------------------------------------------ controls
+// Every action can be bound to one keyboard key and one gamepad input (see Settings > Controls).
+enum class Act { Thrust, Left, Right, Fire, Dash, Bomb, Overdrive, Hyper, Pause, COUNT };
+constexpr int ACT_COUNT = static_cast<int>(Act::COUNT);
+inline const char* ACT_NAMES[] = {"THRUST", "TURN LEFT", "TURN RIGHT", "FIRE", "DASH", "BOMB", "OVERDRIVE", "HYPERSPACE", "PAUSE"};
+// Gamepad inputs by position, so one binding works on PlayStation and Xbox pads alike.
+enum PadIn { PAD_SOUTH, PAD_EAST, PAD_WEST, PAD_NORTH, PAD_LB, PAD_RB, PAD_LT, PAD_RT, PAD_BACK, PAD_START,
+             PAD_LS, PAD_RS, PAD_DUP, PAD_DDOWN, PAD_DLEFT, PAD_DRIGHT, PAD_IN_COUNT };
+inline const char* PAD_NAMES_XBOX[] = {"A", "B", "X", "Y", "LB", "RB", "LT", "RT", "VIEW", "MENU", "L-STICK", "R-STICK", "D-UP", "D-DOWN", "D-LEFT", "D-RIGHT"};
+inline const char* PAD_NAMES_PS[] = {"CROSS", "CIRCLE", "SQUARE", "TRIANGLE", "L1", "R1", "L2", "R2", "SHARE", "OPTIONS", "L3", "R3", "D-UP", "D-DOWN", "D-LEFT", "D-RIGHT"};
+inline const char* COLOR_FILTERS[] = {"OFF", "PROTANOPIA", "DEUTERANOPIA", "TRITANOPIA"};
 
 // ------------------------------------------------------------------ modes + settings
 struct ModeInfo { const char* name; const char* desc; };

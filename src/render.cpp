@@ -42,6 +42,24 @@ uniform float aberr;
 uniform float scan;
 uniform float flash;
 uniform vec3 flashColor;
+uniform sampler2D prev;
+uniform float blur;
+uniform float cb;      // color-blind filter: 0 off, 1 protan, 2 deutan, 3 tritan
+// Daltonize: simulate the color deficiency, then push the colors that would be lost into
+// channels the player can still tell apart.
+vec3 daltonize(vec3 c) {
+    float L = 17.8824 * c.r + 43.5161 * c.g + 4.11935 * c.b;
+    float M = 3.45565 * c.r + 27.1554 * c.g + 3.86714 * c.b;
+    float S = 0.0299566 * c.r + 0.184309 * c.g + 1.46709 * c.b;
+    if (cb < 1.5) L = 2.02344 * M - 2.52581 * S;
+    else if (cb < 2.5) M = 0.494207 * L + 1.24827 * S;
+    else S = -0.395913 * L + 0.801109 * M;
+    vec3 sim = vec3(0.0809444479 * L - 0.130504409 * M + 0.116721066 * S,
+                    -0.0102485335 * L + 0.0540193266 * M - 0.113614708 * S,
+                    -0.000365296938 * L - 0.00412161469 * M + 0.693511405 * S);
+    vec3 err = c - sim;
+    return clamp(c + vec3(0.0, 0.7 * err.r + err.g, 0.7 * err.r + err.b), 0.0, 1.0);
+}
 void main() {
     vec2 uv = gl_TexCoord[0].xy;
     vec2 d = uv - 0.5;
@@ -52,6 +70,8 @@ void main() {
     col *= 1.0 - dot(d, d) * 0.8 * scan;
     col *= 1.0 - scan * 0.16 * (0.5 + 0.5 * sin(gl_FragCoord.y * 3.14159));
     col = mix(col, flashColor, flash);
+    if (cb > 0.5) col = daltonize(clamp(col, 0.0, 1.0));
+    col = mix(col, texture2D(prev, vec2(uv.x, 1.0 - uv.y)).rgb, blur);
     gl_FragColor = vec4(col, 1.0);
 })";
 
@@ -59,6 +79,8 @@ void main() {
 
 void Game::setupPost() {
     (void)m_scene.resize({static_cast<unsigned>(W), static_cast<unsigned>(H)});
+    (void)m_final.resize({static_cast<unsigned>(W), static_cast<unsigned>(H)});
+    (void)m_prevFrame.resize({static_cast<unsigned>(W), static_cast<unsigned>(H)});
     (void)m_bloomA.resize({static_cast<unsigned>(W / 4), static_cast<unsigned>(H / 4)});
     (void)m_bloomB.resize({static_cast<unsigned>(W / 4), static_cast<unsigned>(H / 4)});
     m_scene.setSmooth(true);
@@ -76,6 +98,31 @@ void Game::updateLetterbox() {
     float vw = W * s / ws.x, vh = H * s / ws.y;
     m_letterbox = sf::View(sf::FloatRect({0.f, 0.f}, {W, H}));
     m_letterbox.setViewport(sf::FloatRect({(1.f - vw) / 2.f, (1.f - vh) / 2.f}, {vw, vh}));
+}
+
+// ANTIMATTER white-out: snaps to white, holds, then fades back. Much softer with flashes reduced.
+void Game::drawAntimatter(sf::RenderTarget& rt) {
+    if (m_antiT <= 0.f) return;
+    float e = ANTI_TIME - m_antiT;
+    float a = e < 0.15f ? e / 0.15f : e < 2.5f ? 1.f : std::max(0.f, m_antiT / (ANTI_TIME - 2.5f));
+    a *= m_set.flashes ? 1.f : 0.35f;
+    sf::RectangleShape f({W, H});
+    f.setFillColor(sf::Color(255, 255, 255, u8(255 * a)));
+    rt.draw(f);
+    if (e > 0.4f && e < 3.4f) {
+        float ta = std::min({1.f, (e - 0.4f) * 2.f, (3.4f - e) * 2.f});
+        auto line = [&](const char* s, float y, unsigned size, sf::Color c) {
+            sf::Text t(m_font, s, size);
+            t.setFillColor(util::alpha(c, ta * 255.f));
+            sf::FloatRect b = t.getLocalBounds();
+            t.setOrigin({std::round(b.position.x + b.size.x / 2), std::round(b.position.y + b.size.y / 2)});
+            t.setPosition({W / 2, y});
+            rt.draw(t);
+        };
+        sf::Color ink = m_set.flashes ? sf::Color(30, 20, 50) : sf::Color::White;
+        line("ANTIMATTER", H / 2 - 30.f, 48, ink);
+        line("THE MYTH WAS TRUE", H / 2 + 30.f, 16, ink);
+    }
 }
 
 void Game::text(const std::string& s, sf::Vector2f pos, unsigned size, sf::Color col, float align, float outline) {
@@ -223,7 +270,7 @@ void Game::render() {
 
     switch (m_state) {
         case State::Title: drawTitle(); break;
-        case State::Playing: drawHud(); break;
+        case State::Playing: drawHud(); drawCrosshair(); break;
         case State::Paused: {
             drawHud();
             gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 160));
@@ -238,6 +285,9 @@ void Game::render() {
         case State::Hangar: drawHangar(); break;
         case State::Achievements: drawAchievements(); break;
         case State::LevelUp: drawHud(); drawLevelUp(); break;
+        case State::Controls: drawControls(); break;
+        case State::Guide: drawGuide(); break;
+        case State::Replay: drawReplay(); break;
         case State::Settings: drawSettings(); break;
     }
     drawToast();
@@ -274,16 +324,27 @@ void Game::render() {
         m_post.setUniform("scene", sf::Shader::CurrentTexture);
         m_post.setUniform("bloom", m_bloomA.getTexture());
         m_post.setUniform("bloomAmt", !m_set.bloom ? 0.f : m_odT > 0.f ? 1.7f : 1.15f);
-        m_post.setUniform("aberr", m_aberr + (m_set.crt ? 0.004f : 0.f) + (m_odT > 0.f ? 0.006f : 0.f));
+        m_post.setUniform("aberr", m_set.aberration ? m_aberr + (m_set.crt ? 0.004f : 0.f) + (m_odT > 0.f ? 0.006f : 0.f) : 0.f);
+        m_post.setUniform("prev", m_prevFrame);
+        m_post.setUniform("blur", m_set.motionBlur && m_state == State::Playing ? 0.5f : 0.f);
+        m_post.setUniform("cb", static_cast<float>(m_set.colorFilter));
         m_post.setUniform("scan", m_set.crt ? 1.f : 0.f);
-        m_post.setUniform("flash", std::min(m_flash, 0.85f));
+        m_post.setUniform("flash", std::min(m_flash, 0.85f) * (m_set.flashes ? 1.f : 0.2f));
         m_post.setUniform("flashColor", sf::Glsl::Vec3(m_flashCol.r / 255.f, m_flashCol.g / 255.f, m_flashCol.b / 255.f));
-        m_window.draw(scene, &m_post);
+        m_final.clear();
+        m_final.draw(scene, &m_post);
+        drawAntimatter(m_final);
+        m_final.display();
+        m_prevFrame.update(m_final.getTexture());   // for motion blur next frame
+        captureReplay(m_final.getTexture());   // before the window draw, so the window's context is the active one after
+        m_window.draw(sf::Sprite(m_final.getTexture()));
     } else {
+        captureReplay(m_scene.getTexture());
         m_window.draw(scene);
+        drawAntimatter(m_window);
         if (m_flash > 0.f) {
             sf::RectangleShape f({W, H});
-            f.setFillColor(util::alpha(m_flashCol, m_flash * 200.f));
+            f.setFillColor(util::alpha(m_flashCol, m_flash * (m_set.flashes ? 200.f : 40.f)));
             m_window.draw(f);
         }
     }
@@ -292,7 +353,7 @@ void Game::render() {
 // ======================================================================= world
 
 void Game::drawWorld() {
-    bool playing = m_state == State::Playing || m_state == State::Paused || m_state == State::LevelUp || (m_state == State::Settings && m_settingsBack == State::Paused);
+    bool playing = m_state == State::Playing || m_state == State::Paused || m_state == State::LevelUp || settingsOverPause();
     bool disco = has(Mutator::Disco) && playing;
     sf::Vector2f camVel = m_ships[0].vel;
 
@@ -371,6 +432,51 @@ void Game::drawWorld() {
         sf::Color c = hsv(190.f + 40.f * std::sin(sh.t * 4.f + sh.pos.x), 0.6f, 1.f);
         gfx::glow(m_fx, sh.pos, sz * 3.f, util::alpha(c, 80), 10);
         gfx::poly(m_fx, sh.pos, DIAMOND, sh.t * 200.f, sz, c, sf::Color::White);
+    }
+
+    // ---- ghost wingman
+    if (m_ghostT > 0.f && m_ships[GHOST].alive && playing) {
+        const Ship& g = m_ships[GHOST];
+        float a = m_ghostT < 3.f ? 80.f + 80.f * std::sin(m_time * 20.f) : 150.f;
+        gfx::glow(m_fx, g.pos, g.r * 3.f, sf::Color(120, 220, 255, 50));
+        if (g.thrusting) gfx::glow(m_fx, g.pos - dir(g.angle) * g.r * 1.3f, g.r, sf::Color(140, 220, 255, 140));
+        drawShipShape(m_main, m_fx, g.pos, g.angle, g.r, sf::Color(150, 230, 255), a, 0);
+    }
+
+    // ---- prizes from loot boxes (fly over them)
+    for (const auto& pr : m_prizes) {
+        if (pr.life < 3.f && std::fmod(pr.t, 0.2f) < 0.1f) continue;
+        if (pr.kind == PrizeKind::Antimatter) {   // a black hole of a star with a white rim
+            float k = 1.f + 0.25f * std::sin(pr.t * 5.f);
+            gfx::glow(m_fx, pr.pos, 110.f * k, sf::Color(255, 255, 255, 120));
+            for (int i = 0; i < 3; i++) gfx::glow(m_fx, pr.pos + dir(pr.t * 160.f + i * 120.f) * 34.f * k, 10.f, sf::Color(200, 160, 255));
+            std::vector<sf::Vector2f> star;
+            for (int i = 0; i < 16; i++) star.push_back(dir(i * 22.5f) * (i % 2 ? 0.4f : 1.f));
+            gfx::poly(m_main, pr.pos, star, -pr.t * 120.f, 22.f * k, sf::Color::Black, sf::Color(20, 0, 40));
+            gfx::polyOutline(m_main, pr.pos, star, -pr.t * 120.f, 22.f * k, 3.f, sf::Color::White);
+            continue;
+        }
+        bool special = pr.kind == PrizeKind::God || pr.kind == PrizeKind::Ghost;
+        sf::Color c = pr.kind == PrizeKind::God ? hsv(m_time * 300.f, 0.4f, 1.f) : pr.kind == PrizeKind::Ghost ? sf::Color(140, 220, 255) : sf::Color(255, 210, 80);
+        float k = 1.f + 0.15f * std::sin(pr.t * 8.f);
+        gfx::glow(m_fx, pr.pos, (special ? 70.f : 45.f) * k, util::alpha(c, 110));
+        std::vector<sf::Vector2f> star;
+        for (int i = 0; i < 10; i++) star.push_back(dir(i * 36.f) * (i % 2 ? 0.45f : 1.f));
+        gfx::poly(m_main, pr.pos, star, pr.t * 90.f, 15.f * k, mix(c, sf::Color::Black, 0.3f), c);
+        gfx::polyOutline(m_main, pr.pos, star, pr.t * 90.f, 15.f * k, 2.f, sf::Color::White);
+    }
+
+    // ---- loot boxes
+    for (const auto& b : m_loot) {
+        if (b.life < 3.f && std::fmod(b.t, 0.2f) < 0.1f) continue;
+        float pulse = 0.5f + 0.5f * std::sin(b.t * 6.f);
+        gfx::glow(m_fx, b.pos, 60.f + 10.f * pulse, sf::Color(255, 200, 60, u8(70 + 50 * pulse)));
+        std::vector<sf::Vector2f> sq = {{1.f, 1.f}, {-1.f, 1.f}, {-1.f, -1.f}, {1.f, -1.f}};
+        sf::Color body = b.flash > 0.f ? sf::Color::White : sf::Color(200, 140, 40);
+        gfx::poly(m_main, b.pos, sq, b.rot, 17.f, body, sf::Color(255, 220, 110));
+        gfx::polyOutline(m_main, b.pos, sq, b.rot, 17.f, 2.5f, sf::Color(255, 240, 180));
+        gfx::line(m_main, b.pos + dir(b.rot + 45.f) * 24.f, b.pos - dir(b.rot + 45.f) * 24.f, 3.f, sf::Color(120, 70, 20));
+        for (int i = 0; i < 3; i++) gfx::glow(m_fx, b.pos + dir(b.t * 200.f + i * 120.f) * 30.f, 6.f, hsv(b.t * 200.f + i * 120.f, 0.6f, 1.f));
     }
 
     // ---- pickups
@@ -517,6 +623,14 @@ void Game::drawWorld() {
                 }
             if (m_megaT > 0.f) gfx::glow(m_fx, s.pos, s.r * 3.f, sf::Color(255, 80, 200, u8(60 + 40 * std::sin(m_time * 12))));
             if (m_odT > 0.f) gfx::glow(m_fx, s.pos, s.r * 4.f, hsv(m_time * 500.f, 1.f, 1.f, 90.f));
+            if (m_godT > 0.f) {   // GOD MODE: golden halo and rays
+                gfx::glow(m_fx, s.pos, s.r * 5.f, sf::Color(255, 220, 120, 90));
+                for (int i = 0; i < 8; i++) {
+                    float ang = m_time * 90.f + i * 45.f;
+                    gfx::line(m_fx, s.pos + dir(ang) * s.r * 1.4f, s.pos + dir(ang) * s.r * (2.6f + 0.6f * std::sin(m_time * 10.f + i)), 3.f, sf::Color(255, 230, 150, 200), sf::Color(255, 200, 80, 0));
+                }
+                body = mix(sf::Color(255, 230, 140), sf::Color::White, 0.5f + 0.5f * std::sin(m_time * 12.f));
+            }
             drawShipShape(m_main, m_fx, s.pos, s.angle, s.r, body, a, skin);
             if (m_shieldT > 0.f && (m_shieldT > 3.f || std::fmod(m_shieldT, 0.25f) < 0.15f)) {
                 float rr = s.r + 12.f + 2.f * std::sin(m_time * 8.f);
@@ -651,6 +765,13 @@ void Game::drawWorld() {
     m_scene.draw(m_fx, add);
 
     // ---- text in the world: pickup letters and score popups
+    static const char* PRIZE_NAMES[] = {"SHARDS", "2X DROP", "BOMBS", "CHARGE", "SHIELD", "1UP", "GOD MODE", "WINGMAN", "ANTIMATTER"};
+    for (const auto& pr : m_prizes) {
+        if (pr.life < 3.f && std::fmod(pr.t, 0.2f) < 0.1f) continue;
+        text(PRIZE_NAMES[static_cast<int>(pr.kind)], pr.pos + sf::Vector2f{0.f, 30.f}, 8, sf::Color::White, 0.5f, 2.f);
+    }
+    if (m_ghostT > 0.f && m_ships[GHOST].alive && playing)
+        text("CPU", m_ships[GHOST].pos + sf::Vector2f{0.f, -m_ships[GHOST].r - 18.f}, 8, sf::Color(140, 220, 255), 0.5f, 2.f);
     for (const auto& p : m_pickups) {
         if (p.life < 3.f && std::fmod(p.t, 0.2f) < 0.1f) continue;
         const auto& info = PICKUPS[static_cast<int>(p.kind)];
@@ -674,23 +795,6 @@ void Game::drawHud() {
         gfx::line(m_top, c + sf::Vector2f{4, -6}, c + sf::Vector2f{8, -12}, 2.f, sf::Color(255, 230, 150));
     }
 
-    // overdrive meter
-    sf::Vector2f mp{W / 2 - 180.f, H - 30.f};
-    gfx::rect(m_top, mp - sf::Vector2f{3, 3}, {366.f, 18.f}, sf::Color(0, 0, 0, 180));
-    gfx::rect(m_top, mp - sf::Vector2f{2, 2}, {364.f, 16.f}, sf::Color(80, 80, 100));
-    gfx::rect(m_top, mp, {360.f, 12.f}, sf::Color(15, 15, 25));
-    float fill = m_odT > 0.f ? m_odT / OVERDRIVE_TIME : m_meter;
-    int segs = 36;
-    for (int i = 0; i < static_cast<int>(segs * fill); i++) {
-        sf::Color c = (m_odT > 0.f || m_meter >= 1.f) ? hsv(m_time * 400.f + i * 10.f, 0.9f, 1.f) : mix(sf::Color(255, 120, 0), sf::Color(255, 230, 0), i / static_cast<float>(segs));
-        gfx::rect(m_top, mp + sf::Vector2f{i * 10.f, 0}, {9.f, 12.f}, c);
-    }
-
-    // weapon timer
-    if (m_weapon != Weapon::Blaster && m_weaponT > 0.f) {
-        gfx::rect(m_top, {24.f, H - 34.f}, {180.f, 6.f}, sf::Color(40, 40, 50));
-        gfx::rect(m_top, {24.f, H - 34.f}, {180.f * m_weaponT / WEAPON_TIME, 6.f}, sf::Color(255, 200, 60));
-    }
     // combo timer
     int mult = std::min(16, 1 + m_combo / 5);
     if (m_combo >= 2) {
@@ -759,15 +863,7 @@ void Game::drawHud() {
         text(std::to_string(m_combo) + " COMBO", {W - 24.f, comboY + 28.f}, 10, sf::Color::White, 1.f, 2.f);
     }
 
-    // overdrive label
-    if (m_odT > 0.f) text("OVERDRIVE!!", {W / 2, H - 46.f}, 12, hsv(m_time * 500.f, 0.7f, 1.f), 0.5f, 2.f);
-    else if (m_meter >= 1.f) {
-        if (std::fmod(m_time, 0.5f) < 0.35f) text(m_nPlayers == 2 ? "OVERDRIVE READY - E / ," : "OVERDRIVE READY - PRESS C", {W / 2, H - 46.f}, 12, hsv(m_time * 400.f, 0.7f, 1.f), 0.5f, 2.f);
-    } else text("OVERDRIVE", {W / 2, H - 46.f}, 8, dim, 0.5f, 2.f);
-
-    // weapon + buffs
-    text(WEAPON_NAMES[static_cast<int>(m_weapon)], {24.f, H - 50.f}, 12, m_weapon == Weapon::Chaos ? hsv(m_time * 400.f, 0.7f, 1.f) : sf::Color(255, 220, 120), 0.f, 2.f);
-    float by = H - 76.f;
+    float by = H - 84.f;
     auto buff = [&](const char* name, float t, sf::Color c) {
         if (t <= 0.f) return;
         text(std::string(name) + " " + std::to_string(static_cast<int>(std::ceil(t))), {24.f, by}, 10, c, 0.f, 2.f);
@@ -777,18 +873,11 @@ void Game::drawHud() {
     buff("TIME WARP", m_warpT, sf::Color(130, 160, 255));
     buff("MEGA SHIP", m_megaT, sf::Color(255, 120, 220));
     buff("DRONES", m_droneT, sf::Color(170, 255, 200));
+    buff("GOD MODE", m_godT, hsv(m_time * 300.f, 0.4f, 1.f));
+    buff("WINGMAN", m_ghostT, sf::Color(140, 220, 255));
 
     if (m_boss) text(m_boss->name, {W / 2, 30.f}, 12, sf::Color(255, 120, 120), 0.5f, 2.f);
 
-    // controls hint at the start of a run
-    if (!m_demo && m_stateT < 9.f) {
-        float a = std::min(1.f, (9.f - m_stateT)) * 200.f;
-        const char* hint = m_nPlayers == 2
-            ? "P1: WASD FLY  SPACE FIRE  LSHIFT DASH  Q BOMB  E OVERDRIVE\nP2: ARROWS FLY  RCTRL FIRE  RSHIFT DASH  . BOMB  , OVERDRIVE"
-            : m_save.wormhole >= 1 ? "ARROWS/WASD MOVE   SPACE FIRE   SHIFT DASH\nX BOMB   C OVERDRIVE   S/DOWN WORMHOLE"
-            : "ARROWS/WASD MOVE   SPACE FIRE   SHIFT DASH\nX BOMB   C OVERDRIVE   S/DOWN HYPERSPACE";
-        text(hint, {W - 24.f, H - 40.f}, 8, sf::Color(200, 200, 220, u8(a)), 1.f, 2.f);
-    }
     if (m_demo && std::fmod(m_time, 1.f) < 0.6f) text("DEMO - PRESS ANY KEY", {W / 2, 96.f}, 14, sf::Color(255, 140, 0), 0.5f, 2.f);
 
     // banners
@@ -819,7 +908,67 @@ void Game::drawHud() {
         float a = std::min(1.f, m_shoutT * 3.f) * 255.f;
         text(m_shout, {W / 2, H * 0.26f}, size, util::alpha(hsv(m_time * 500.f, 0.6f, 1.f), a), 0.5f, 4.f);
     }
+    drawHotbar();
     if (m_phase == Phase::BossIntro && m_boss && m_phaseT < BOSS_INTRO_TIME) drawBossCutscene();
+}
+
+// ======================================================================= hotbar + crosshair
+// The ability bar along the bottom: what each button does right now, whether it's ready, and
+// which key or controller button it's bound to (follows whichever device you used last).
+
+void Game::drawHotbar() {
+    if (m_demo) return;
+    const Ship& s = m_ships[0];
+    const float w = 176.f, h = 48.f, gap = 8.f, x0 = (W - (5 * w + 4 * gap)) / 2.f, y = H - 60.f;
+    bool worm = m_save.wormhole >= 1;
+    float dashMax = DASH_COOLDOWN * (1.f - 0.25f * up(Upg::DashCoils)) * m_perks.dashCd;
+    float hyperMax = worm ? (m_save.wormhole >= 2 ? 2.5f : 4.f) : HYPER_COOLDOWN;
+    struct Slot { std::string name, info; float fill; bool ready; sf::Color col; Act act; };
+    sf::Color rainbow = hsv(m_time * 400.f, 0.7f, 1.f);
+    Slot slots[5] = {
+        {"FIRE", WEAPON_NAMES[static_cast<int>(m_weapon)], m_weapon != Weapon::Blaster && m_weaponT > 0.f ? m_weaponT / (WEAPON_TIME * m_perks.powerTime) : 1.f, true,
+         m_weapon == Weapon::Chaos ? rainbow : sf::Color(255, 220, 120), Act::Fire},
+        {"DASH", s.dashCd > 0.f ? "RECHARGING" : "READY", 1.f - s.dashCd / std::max(0.01f, dashMax), s.dashCd <= 0.f, sf::Color(120, 200, 255), Act::Dash},
+        {"BOMB", "x" + std::to_string(m_bombs), m_bombs > 0 ? 1.f : 0.f, m_bombs > 0, sf::Color(255, 130, 60), Act::Bomb},
+        {"OVERDRIVE", m_odT > 0.f ? "ACTIVE!!" : m_meter >= 1.f ? "READY!" : std::to_string(static_cast<int>(m_meter * 100.f)) + "%",
+         m_odT > 0.f ? m_odT / OVERDRIVE_TIME : m_meter, m_meter >= 1.f || m_odT > 0.f, m_meter >= 1.f || m_odT > 0.f ? rainbow : sf::Color(255, 180, 40), Act::Overdrive},
+        {worm ? "WORMHOLE" : "HYPERSPACE", s.hyperCd > 0.f ? "RECHARGING" : "READY", 1.f - s.hyperCd / std::max(0.01f, hyperMax), s.hyperCd <= 0.f,
+         worm ? sf::Color(200, 140, 255) : sf::Color(150, 220, 255), Act::Hyper},
+    };
+    gfx::VA va{sf::PrimitiveType::Triangles};
+    for (int i = 0; i < 5; i++) {
+        const Slot& sl = slots[i];
+        sf::Vector2f p{x0 + i * (w + gap), y};
+        gfx::rect(va, p - sf::Vector2f{2, 2}, {w + 4.f, h + 4.f}, sl.ready ? util::alpha(sl.col, 200) : sf::Color(60, 60, 80, 200));
+        gfx::rect(va, p, {w, h}, sf::Color(10, 10, 22, 225));
+        gfx::rect(va, p + sf::Vector2f{0.f, h - 5.f}, {w * std::clamp(sl.fill, 0.f, 1.f), 5.f}, util::alpha(sl.col, sl.ready ? 255 : 140));
+        std::string key = bindLabel(sl.act);
+        float kw = 14.f + key.size() * 8.f;
+        gfx::rect(va, {p.x + w - kw - 4.f, p.y + 4.f}, {kw, 16.f}, sf::Color(230, 230, 240));
+    }
+    m_scene.draw(va);
+    for (int i = 0; i < 5; i++) {
+        const Slot& sl = slots[i];
+        sf::Vector2f p{x0 + i * (w + gap), y};
+        std::string key = bindLabel(sl.act);
+        float kw = 14.f + key.size() * 8.f;
+        text(key, {p.x + w - 4.f - kw / 2.f, p.y + 12.f}, 8, sf::Color(15, 15, 25), 0.5f);
+        text(sl.name, {p.x + 8.f, p.y + 14.f}, 10, sl.ready ? sf::Color::White : sf::Color(150, 150, 170), 0.f, 2.f);
+        text(sl.info, {p.x + 8.f, p.y + 32.f}, 8, util::alpha(sl.col, sl.ready ? 255 : 170), 0.f, 2.f);
+    }
+}
+
+void Game::drawCrosshair() {
+    if (!m_set.mouseAim || m_demo || m_padLast) return;
+    sf::Vector2f c = m_window.mapPixelToCoords(sf::Mouse::getPosition(m_window), m_letterbox);
+    if (c.x < 0 || c.y < 0 || c.x > W || c.y > H) return;
+    gfx::VA va{sf::PrimitiveType::Triangles};
+    sf::Color col = m_mouseAimOn ? sf::Color(255, 90, 90, 230) : sf::Color(200, 200, 220, 140);
+    float r = 11.f + (sf::Mouse::isButtonPressed(sf::Mouse::Button::Left) ? -2.f : 0.f);
+    gfx::ring(va, c, r, 2.f, col, 24);
+    for (int i = 0; i < 4; i++) gfx::line(va, c + dir(i * 90.f) * (r - 4.f), c + dir(i * 90.f) * (r + 7.f), 2.f, col);
+    gfx::circle(va, c, 1.8f, col, 8);
+    m_scene.draw(va);
 }
 
 // ======================================================================= boss cutscene
@@ -889,17 +1038,6 @@ void Game::drawTitle() {
     gfx::rect(m_top, {W / 2 - 330.f, panelY - 30.f}, {660.f, 236.f}, sf::Color(10, 10, 25, 200));
     gfx::rect(m_top, {W / 2 - 330.f, panelY - 30.f}, {660.f, 3.f}, hsv(m_time * 100.f, 0.7f, 1.f));
     gfx::rect(m_top, {W / 2 - 330.f, panelY + 203.f}, {660.f, 3.f}, hsv(m_time * 100.f + 180.f, 0.7f, 1.f));
-    int page = static_cast<int>(m_stateT / 7.f) % 3;
-    if (page == 2) {
-        for (int i = 0; i < static_cast<int>(PickKind::COUNT); i++) {
-            int col = i % 2, row = i / 2;
-            sf::Vector2f c{W / 2 - 290.f + col * 330.f, panelY + 8.f + row * 27.f};
-            std::vector<sf::Vector2f> hex;
-            for (int k = 0; k < 6; k++) hex.push_back(dir(k * 60.f));
-            gfx::poly(m_top, c, hex, 0.f, 11.f, sf::Color(15, 15, 25), sf::Color(40, 40, 60));
-            gfx::polyOutline(m_top, c, hex, 0.f, 11.f, 2.f, PICKUPS[i].col);
-        }
-    }
     m_scene.draw(m_top);
     m_top.clear();
 
@@ -937,7 +1075,7 @@ void Game::drawTitle() {
     }
     drawLevelBar({24.f, 28.f}, 260.f);
 
-    if (page == 0) {
+    {
         std::string head = m_mode == Mode::Arcade ? "- HIGH SCORES -" : m_mode == Mode::BossRush ? "- BOSS RUSH SCORES -" : "- TODAY'S DAILY SCORES -";
         text(head, {W / 2, panelY - 6.f}, 12, sf::Color(255, 200, 60), 0.5f);
         if (m_scores.empty()) text("NO SCORES YET. BE THE FIRST.", {W / 2, panelY + 80.f}, 10, sf::Color(170, 170, 190), 0.5f);
@@ -947,29 +1085,21 @@ void Game::drawTitle() {
             std::snprintf(line, sizeof line, "%2zu. %-3s  %9ld   WAVE %2d", i + 1, h.name.c_str(), h.score, h.wave);
             text(line, {W / 2, panelY + 22.f + i * 22.f}, 12, i == 0 ? hsv(m_time * 200.f, 0.5f, 1.f) : sf::Color(220, 220, 230), 0.5f);
         }
-    } else if (page == 1) {
-        text("- HOW TO PLAY -", {W / 2, panelY - 6.f}, 12, sf::Color(255, 200, 60), 0.5f);
-        const char* lines[] = {
-            "ARROWS / WASD ....... FLY        PAD: STICK + RB",
-            "SPACE (HOLD) ........ FIRE       PAD: A",
-            "SHIFT ............... DASH       PAD: B",
-            "X ................... BOMB       PAD: X",
-            "C ................... OVERDRIVE  PAD: Y",
-            m_save.wormhole >= 1 ? "S / DOWN ............ WORMHOLE   PAD: LB" : "S / DOWN ............ HYPERSPACE PAD: LB",
-            "CO-OP: P1 = WASD SIDE, P2 = ARROWS OR A PAD",
-            "CHAIN KILLS FOR COMBO MULTIPLIERS UP TO x16",
-        };
-        for (int i = 0; i < 8; i++) text(lines[i], {W / 2 - 290.f, panelY + 22.f + i * 22.f}, 10, sf::Color(220, 220, 230), 0.f);
-    } else {
-        text("- POWER-UPS -", {W / 2, panelY - 6.f}, 12, sf::Color(255, 200, 60), 0.5f);
-        for (int i = 0; i < static_cast<int>(PickKind::COUNT); i++) {
-            int col = i % 2, row = i / 2;
-            sf::Vector2f c{W / 2 - 290.f + col * 330.f, panelY + 8.f + row * 27.f};
-            text(PICKUPS[i].letter, c + sf::Vector2f{1, 1}, 10, sf::Color::White, 0.5f);
-            text(PICKUPS[i].name, c + sf::Vector2f{22, 0}, 10, PICKUPS[i].col, 0.f);
-        }
     }
-    text("KEYBOARD, MOUSE OR GAMEPAD   F2 CRT   F11 FULLSCREEN   M MUTE", {W / 2, H - 14.f}, 8, sf::Color(150, 150, 170), 0.5f);
+    {   // side cards: legends worth chasing on the left, a slice of lore on the right. Slow crossfade, no motion.
+        auto card = [&](const char* head, const LoreCard* cards, int count, float x, float period, float offset) {
+            float t = (m_time + offset) / period;
+            int i = static_cast<int>(t) % count;
+            float f = t - std::floor(t);
+            float a = std::min({1.f, f * 6.f, (1.f - f) * 6.f});
+            text(head, {x, panelY - 6.f}, 10, sf::Color(255, 200, 60), 0.5f);
+            text(cards[i].title, {x, panelY + 34.f}, 12, util::alpha(cards[i].col, 255.f * a), 0.5f, 2.f);
+            text(cards[i].body, {x, panelY + 104.f}, 8, sf::Color(210, 210, 225, u8(255.f * a)), 0.5f);
+        };
+        card("LEGENDS OF THE BELT", LEGENDS, static_cast<int>(std::size(LEGENDS)), 160.f, 7.f, 0.f);
+        card("FROM THE LOGBOOK", LORE, static_cast<int>(std::size(LORE)), W - 160.f, 7.f, 3.5f);
+    }
+    text("KEYBOARD, MOUSE OR GAMEPAD   CONTROLS + GUIDE ARE IN SETTINGS   M MUTE", {W / 2, H - 14.f}, 8, sf::Color(150, 150, 170), 0.5f);
 }
 
 // ======================================================================= game over
@@ -1018,8 +1148,9 @@ void Game::drawGameOver() {
     if (m_stateT > 0.8f) {   // same pulsing orange prompt as the original, now clickable
         button("Y  RESTART", {W / 2 - 160.f, 350.f}, 16, m_goSel == 0, 600);
         button("N  TITLE", {W / 2 + 160.f, 350.f}, 16, m_goSel == 1, 601);
+        if (!m_replay.empty()) button("R  WATCH REPLAY", {W / 2, 396.f}, 12, m_goSel == 2, 602);
     }
-    if (m_mode != Mode::Arcade) text(MODES[static_cast<int>(m_mode)].name, {W / 2, 405.f}, 10, sf::Color(255, 200, 60), 0.5f, 2.f);
+    if (m_mode != Mode::Arcade) text(MODES[static_cast<int>(m_mode)].name, {W / 2, 198.f}, 10, sf::Color(255, 200, 60), 0.5f, 2.f);
     for (size_t i = 0; i < std::min<size_t>(m_scores.size(), 5); i++) {
         const auto& h = m_scores[i];
         std::snprintf(buf, sizeof buf, "%zu. %-3s %9ld  W%d", i + 1, h.name.c_str(), h.score, h.wave);
@@ -1059,10 +1190,11 @@ void Game::drawHangar() {
         gfx::rect(m_top, {690.f, y}, {4.f, h}, sf::Color(255, 140, 0));
     }
     if (m_hangarTab == 0)
-        for (int i = 0; i < count; i++) {
+        for (int row = 0; row < shown; row++) {
+            int i = row + scroll;
             const auto& u = UPGRADES[i];
             for (int l = 0; l < u.maxLevel; l++) {
-                sf::Vector2f p{460.f + l * 26.f, top + i * rowH + 16.f};
+                sf::Vector2f p{460.f + l * 26.f, top + row * rowH + 16.f};
                 gfx::rect(m_top, p, {20.f, 14.f}, sf::Color(60, 60, 80));
                 if (l < m_save.up[i]) gfx::rect(m_top, p + sf::Vector2f{2, 2}, {16.f, 10.f}, sf::Color(120, 230, 255));
             }

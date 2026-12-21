@@ -110,6 +110,20 @@ struct RunPerks {   // bought from the level-up pop-up, reset every run
 
 struct Portal { sf::Vector2f pos; float life, maxLife; bool exit; };
 
+struct LootBox {   // rare drifting crate: shoot it or fly into it
+    sf::Vector2f pos, vel;
+    float hp = 3.f, t = 0.f, life = 16.f, flash = 0.f, rot = 0.f;
+    bool dead = false;
+};
+
+enum class PrizeKind { Shards, Double, Bombs, Charge, Shield, Life, God, Ghost, Antimatter };
+struct Prize {   // what pops out of an opened loot box: fly over it to take it
+    sf::Vector2f pos, vel;
+    PrizeKind kind;
+    float life = 10.f, t = 0.f;
+    bool dead = false;
+};
+
 struct Segment { sf::Vector2f pos; float r, hp, flash = 0.f; };
 
 enum class BossKind { MotherRock, Saucerzilla, RockWorm };
@@ -162,7 +176,15 @@ struct Settings {
     bool crt = true, bloom = true;
     int shake = 2;          // 0 off, 1 low, 2 full
     bool lowFx = false;     // performance mode
+    bool wingman = true;    // loot boxes can contain a ghost CPU wingman
+    bool replay = true;     // record the last seconds of play for the instant replay
     bool fps = false;
+    int steer = 100;        // steering speed, percent
+    int deadzone = 25;      // stick deadzone, percent
+    bool mouseAim = true;   // crosshair: ship turns to face the mouse, click fires
+    int colorFilter = 0;    // COLOR_FILTERS
+    bool flashes = true, aberration = true, motionBlur = false;
+    std::array<int, ACT_COUNT> keys{}, pads{};
 };
 
 struct RunStats { int untouchable = 0, bosses = 0; std::deque<float> killTimes; };
@@ -171,12 +193,13 @@ struct Hit { sf::FloatRect r; int id; };
 
 struct Input {
     bool left = false, right = false, thrust = false, fire = false;
+    bool aim = false; float aimAngle = 0.f;   // mouse crosshair steering
     bool dash = false, bomb = false, overdrive = false, hyper = false;   // edge-triggered
 };
 
 struct HighScore { std::string name; long score; int wave; };
 
-enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Settings, LevelUp };
+enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Settings, LevelUp, Controls, Guide, Replay };
 enum class Phase { Intro, Active, Clear, BossIntro };
 
 struct Options {
@@ -193,6 +216,9 @@ struct Options {
     int players = 1;
     int mode = 0;
     bool bot = false;           // testing: a real run flown by the autopilot
+    float endAfter = -1.f;      // testing: end the run after this many seconds
+    int prize = -1;             // testing: first loot box comes at once and holds this prize
+    bool prizeTest = false;
     std::string screen;         // testing: "settings" or "achievements"
 };
 
@@ -254,6 +280,11 @@ private:
     static long xpForLevel(int level) { return 750L * level * (level - 1); }
     int pilotLevel() const;
     void wormhole(int p);
+    void spawnLoot(sf::Vector2f pos);
+    void openLoot(LootBox& b);
+    void hitLoot(LootBox& b, float dmg);
+    float godChance() const;
+    void takePrize(Prize& p);
     void drawLevelBar(sf::Vector2f pos, float width);
     void drawBossCutscene();
     float cutsceneEnv() const;   // 0..1 how far into 'cinema mode' the boss intro is
@@ -265,6 +296,32 @@ private:
     long wallet() const { return m_save.shards + m_runShards; }
     void button(const std::string& label, sf::Vector2f c, unsigned size, bool sel, int id);
     std::string settingValue(int row) const;
+    std::vector<int> settingRows() const;
+    void defaultBindings();
+    // gamepads
+    bool padIsSony(unsigned j) const;
+    int rawToPad(unsigned j, unsigned raw) const;
+    bool padDown(unsigned j, int in) const;
+    void onPadLogical(unsigned j, int in);
+    const char* padName(int in) const;
+    static std::string keyName(int key);
+    std::string bindLabel(Act a) const;
+    bool keyBound(sf::Keyboard::Key k) const;
+    bool keyIs(sf::Keyboard::Key k, Act a) const { return static_cast<int>(k) == m_set.keys[static_cast<int>(a)]; }
+    void drawControls();
+    void controlsKey(sf::Keyboard::Key k);
+    void drawGuide();
+    void drawHotbar();
+    // instant replay
+    static constexpr unsigned REPLAY_W = 384, REPLAY_H = 216;
+    static constexpr int REPLAY_FPS = 15, REPLAY_SECONDS = 12;
+    void captureReplay(const sf::Texture& frame);
+    void openReplay();
+    void saveReplayGif();
+    void replayKey(sf::Keyboard::Key k);
+    void drawReplay();
+    void drawCrosshair();
+    bool settingsOverPause() const { return (m_state == State::Settings || m_state == State::Controls || m_state == State::Guide) && m_settingsBack == State::Paused; }
 
     // world
     Rock makeRock(int size, RockKind kind, sf::Vector2f pos, sf::Vector2f vel);
@@ -345,7 +402,11 @@ private:
     float m_shotT = 0.f;
     int m_shotN = 0;
 
-    std::array<Ship, 2> m_ships;
+    std::array<Ship, 3> m_ships;   // [2] is the ghost wingman from loot boxes
+    static constexpr int GHOST = 2;
+    float m_ghostT = 0.f;
+    bool m_firingGhost = false;   // bullets being spawned belong to the wingman
+    float ghostPower() const;   // wingman damage multiplier: strongest in Arcade, weak in Boss Rush
     int m_nPlayers = 1;
     Mode m_mode = Mode::Arcade;
     RunStats m_stats;
@@ -353,6 +414,17 @@ private:
     std::vector<Bullet> m_bullets;
     std::vector<Singularity> m_holes;
     std::vector<Portal> m_portals;
+    std::vector<LootBox> m_loot;
+    std::vector<Prize> m_prizes;
+    float m_lootT = 40.f;      // time until the next loot box may appear
+    float m_godT = 0.f;        // GOD MODE timer
+    bool m_godUsed = false;    // at most once per run
+    float m_antiT = 0.f;       // ANTIMATTER BOMB white-out timer (counts down from ANTI_TIME)
+    bool m_antiUsed = false;
+    static constexpr float ANTI_TIME = 4.f;
+    static constexpr float ANTI_CHANCE = 0.0025f;   // 1 box in 400, rarer than GOD MODE
+    void detonateAntimatter(sf::Vector2f at);
+    void drawAntimatter(sf::RenderTarget& rt);
     std::vector<Ufo> m_ufos;
     std::vector<Pickup> m_pickups;
     std::vector<Particle> m_parts;
@@ -388,7 +460,20 @@ private:
     int m_hangarScroll = 0;
 
     // menus
-    int m_pauseSel = 0, m_goSel = 0, m_setSel = 0, m_achScroll = 0;
+    int m_pauseSel = 0, m_goSel = 0, m_setSel = 0, m_achScroll = 0, m_setTab = 0;
+    int m_ctlSel = 0, m_ctlCol = 0, m_capture = -1;   // button map screen; m_capture = action waiting for input
+    int m_guidePage = 0;
+    bool m_padLast = false, m_padSony = false;          // last input device (for key labels)
+    bool m_mouseAimOn = false;
+    int m_trigState[sf::Joystick::Count] = {};          // analog triggers seen as buttons
+    sf::RenderTexture m_final;
+    sf::RenderTexture m_replayRT;
+    sf::Texture m_replayTex;
+    std::deque<std::vector<uint8_t>> m_replay;
+    float m_recT = 0.f;
+    int m_replaySel = 0;
+    std::string m_replayMsg;
+    sf::Texture m_prevFrame;
     State m_settingsBack = State::Title;
     Settings m_set;
     char m_curLetter = 'A';
@@ -412,7 +497,7 @@ private:
     int m_offer[3] = {0, 1, 2};
     int m_luSel = 0;
     std::string m_luMsg;
-    float m_luMsgT = 0.f;
+    float m_luMsgT = 0.f, m_luT = 0.f;
     int m_levelBefore = 1;   // pilot level when the run started (for the game over screen)
     bool m_banked = false;
     int m_hangarTab = 0, m_hangarSel = 0;

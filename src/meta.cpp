@@ -16,59 +16,192 @@ using namespace util;
 
 namespace {
 constexpr const char* SETTINGS_FILE = "shatterbelt_settings.txt";
-constexpr int SETTING_ROWS = 10;
-const char* SETTING_NAMES[SETTING_ROWS] = {"DISPLAY", "WINDOW SIZE", "MUSIC VOLUME", "SOUND VOLUME", "CRT FILTER",
-                                           "BLOOM", "SCREEN SHAKE", "PARTICLES", "SHOW FPS", "BACK"};
 }  // namespace
 
 // ======================================================================= gamepad
-// Standard XInput layout as SFML numbers it: A=0 B=1 X=2 Y=3 LB=4 RB=5 BACK=6 START=7.
+// SFML reports raw button numbers, and they differ between pad families. Each pad is turned into
+// "logical" inputs by position (south face button, right trigger...) so bindings work on any pad.
+//   Xbox (Windows):        A0 B1 X2 Y3 LB4 RB5 VIEW6 MENU7 LS8 RS9, triggers on the Z axis
+//   Xbox (Linux):          A0 B1 X2 Y3 LB4 RB5 VIEW6 MENU7 GUIDE8 LS9 RS10, LT = Z, RT = R
+//   DualShock 4 (Windows): SQUARE0 CROSS1 CIRCLE2 TRIANGLE3 L1 4 R1 5 L2 6 R2 7 SHARE8 OPTIONS9 L3 10 R3 11
+//   DualShock 4 (Linux):   CROSS0 CIRCLE1 TRIANGLE2 SQUARE3 L1 4 R1 5 L2 6 R2 7 SHARE8 OPTIONS9 PS10 L3 11 R3 12
 
-void Game::onPadButton(unsigned j, unsigned b) {
-    using K = sf::Keyboard::Key;
-    m_idleT = 0.f;
-    if (m_state == State::Playing) {
-        if (m_demo && !m_opt.demo) { toTitle(); return; }
-        if (b == 7) { onKey(K::Escape); return; }
-        if (b == 6) { onKey(K::Enter); return; }   // BACK/VIEW skips the boss cutscene
-        Edges& e = m_edges[padPlayer(j)];
-        if (b == 1) e.dash = true;
-        if (b == 2) e.bomb = true;
-        if (b == 3) e.od = true;
-        if (b == 4) e.hyper = true;
-        return;
-    }
-    if (m_state == State::GameOver && m_entering) {
-        if (b == 0 || b == 7) onKey(K::Enter);
-        if (b == 1) onKey(K::Backspace);
-        return;
-    }
-    if (b == 0) onKey(K::Enter);
-    else if (b == 7) onKey(m_state == State::Paused ? K::Escape : K::Enter);
-    else if (b == 1 && m_state != State::Title) onKey(K::Escape);
-    else if (b == 3 && m_state == State::Hangar) onKey(K::Num2);
-    else if (b == 4 && m_state == State::Hangar) onKey(K::Left);
-    else if (b == 5 && m_state == State::Hangar) onKey(K::Right);
+namespace {
+struct PadLayout { int btn[12]; sf::Joystick::Axis lt, rt; float ltSign, rtSign; bool trigAxes; };
+//                       S  E  W  N  LB RB LT RT BK ST LS RS
+#ifdef _WIN32
+const PadLayout XBOX = {{0, 1, 2, 3, 4, 5, -1, -1, 6, 7, 8, 9}, sf::Joystick::Axis::Z, sf::Joystick::Axis::Z, 1.f, -1.f, true};
+const PadLayout SONY = {{1, 2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11}, sf::Joystick::Axis::U, sf::Joystick::Axis::V, 1.f, 1.f, false};
+#else
+const PadLayout XBOX = {{0, 1, 2, 3, 4, 5, -1, -1, 6, 7, 9, 10}, sf::Joystick::Axis::Z, sf::Joystick::Axis::R, 1.f, 1.f, true};
+const PadLayout SONY = {{0, 1, 3, 2, 4, 5, 6, 7, 8, 9, 11, 12}, sf::Joystick::Axis::Z, sf::Joystick::Axis::R, 1.f, 1.f, false};
+#endif
+}  // namespace
+
+bool Game::padIsSony(unsigned j) const {
+    auto id = sf::Joystick::getIdentification(j);
+    std::string name = id.name.toAnsiString();
+    return id.vendorId == 0x054C || name.find("Wireless Controller") != std::string::npos || name.find("DualSense") != std::string::npos;
 }
 
-// Sticks and d-pads drive menus: one step per push, like a key press.
+int Game::rawToPad(unsigned j, unsigned raw) const {
+    const PadLayout& L = padIsSony(j) ? SONY : XBOX;
+    for (int i = 0; i < 12; i++) if (L.btn[i] == static_cast<int>(raw)) return i;
+    return -1;
+}
+
+bool Game::padDown(unsigned j, int in) const {
+    if (in < 0 || !sf::Joystick::isConnected(j)) return false;
+    const PadLayout& L = padIsSony(j) ? SONY : XBOX;
+    auto axis = [&](sf::Joystick::Axis a) { return sf::Joystick::hasAxis(j, a) ? sf::Joystick::getAxisPosition(j, a) : 0.f; };
+    if (in < 12 && L.btn[in] >= 0 && sf::Joystick::isButtonPressed(j, static_cast<unsigned>(L.btn[in]))) return true;
+    if (in == PAD_LT && L.trigAxes) return axis(L.lt) * L.ltSign > 30.f;
+    if (in == PAD_RT && L.trigAxes) return axis(L.rt) * L.rtSign > 30.f;
+    if (in == PAD_DUP) return axis(sf::Joystick::Axis::PovY) > 50.f;
+    if (in == PAD_DDOWN) return axis(sf::Joystick::Axis::PovY) < -50.f;
+    if (in == PAD_DLEFT) return axis(sf::Joystick::Axis::PovX) < -50.f;
+    if (in == PAD_DRIGHT) return axis(sf::Joystick::Axis::PovX) > 50.f;
+    return false;
+}
+
+const char* Game::padName(int in) const {
+    if (in < 0 || in >= PAD_IN_COUNT) return "-";
+    return m_padSony ? PAD_NAMES_PS[in] : PAD_NAMES_XBOX[in];
+}
+
+void Game::onPadButton(unsigned j, unsigned b) {
+    m_padLast = true;
+    m_padSony = padIsSony(j);
+    int in = rawToPad(j, b);
+    if (in >= 0) onPadLogical(j, in);
+}
+
+// One logical gamepad press (a button, or a trigger / d-pad direction crossing its threshold).
+void Game::onPadLogical(unsigned j, int in) {
+    using K = sf::Keyboard::Key;
+    m_idleT = 0.f;
+    if (m_capture >= 0 && m_ctlCol == 1) {   // button map screen waiting for a pad input
+        m_set.pads[m_capture] = in;
+        m_capture = -1;
+        saveSettings();
+        m_audio.play(Sfx::Pickup, 70.f);
+        return;
+    }
+    auto is = [&](Act a) { return m_set.pads[static_cast<int>(a)] == in; };
+    if (m_state == State::Playing) {
+        if (m_demo && !m_opt.demo) { toTitle(); return; }
+        if (in == PAD_BACK && m_phase == Phase::BossIntro) { onKey(K::Enter); return; }
+        if (is(Act::Pause) || in == PAD_START) { onKey(K::Escape); return; }
+        Edges& e = m_edges[padPlayer(j)];
+        if (is(Act::Dash)) e.dash = true;
+        if (is(Act::Bomb)) e.bomb = true;
+        if (is(Act::Overdrive)) e.od = true;
+        if (is(Act::Hyper)) e.hyper = true;
+        return;
+    }
+    if (in >= PAD_DUP) return;   // d-pad already drives menus through onPadMove
+    if (m_state == State::GameOver && m_entering) {
+        if (in == PAD_SOUTH || in == PAD_START) onKey(K::Enter);
+        if (in == PAD_EAST) onKey(K::Backspace);
+        return;
+    }
+    if (in == PAD_SOUTH) onKey(K::Enter);
+    else if (in == PAD_START) onKey(m_state == State::Paused ? K::Escape : K::Enter);
+    else if (in == PAD_EAST && m_state != State::Title) onKey(K::Escape);
+    else if (in == PAD_NORTH && m_state == State::Hangar) onKey(K::Num2);
+    else if (in == PAD_LB) onKey(m_state == State::Hangar ? K::Left : K::PageUp);
+    else if (in == PAD_RB) onKey(m_state == State::Hangar ? K::Right : K::PageDown);
+}
+
+// Sticks and d-pads drive menus: one step per push, like a key press. Analog triggers are
+// also turned into presses here so they can be bound to actions.
 void Game::onPadMove(unsigned j) {
     using K = sf::Keyboard::Key;
     using A = sf::Joystick::Axis;
     if (j >= sf::Joystick::Count) return;
     auto axis = [&](A a) { return sf::Joystick::hasAxis(j, a) ? sf::Joystick::getAxisPosition(j, a) : 0.f; };
+    int trig = (padDown(j, PAD_LT) ? 1 : 0) | (padDown(j, PAD_RT) ? 2 : 0);
+    int pressed = trig & ~m_trigState[j];
+    m_trigState[j] = trig;
+    const PadLayout& L = padIsSony(j) ? SONY : XBOX;
+    if (L.trigAxes) {   // Sony pads report L2/R2 as buttons too, so only axis-trigger pads go here
+        if (pressed & 1) { m_padLast = true; m_padSony = false; onPadLogical(j, PAD_LT); }
+        if (pressed & 2) { m_padLast = true; m_padSony = false; onPadLogical(j, PAD_RT); }
+    }
+    float dz = std::max(40.f, static_cast<float>(m_set.deadzone) + 30.f);
     float x = axis(A::X), y = axis(A::Y), px = axis(A::PovX), py = axis(A::PovY);
-    int d = 0;
-    if (y < -60.f || py > 60.f) d = 1;
-    else if (y > 60.f || py < -60.f) d = 2;
-    else if (x < -60.f || px < -60.f) d = 3;
-    else if (x > 60.f || px > 60.f) d = 4;
-    if (d == m_padDir[j]) return;
-    m_padDir[j] = d;
-    if (d == 0 || m_state == State::Playing) return;
+    int pd = py > 60.f ? 1 : py < -60.f ? 2 : px < -60.f ? 3 : px > 60.f ? 4 : 0;   // d-pad
+    int sd = y < -dz ? 1 : y > dz ? 2 : x < -dz ? 3 : x > dz ? 4 : 0;               // left stick
+    int d = pd ? pd : sd;
+    int prevPd = m_padDir[j] / 8, prevD = m_padDir[j] % 8;
+    m_padDir[j] = d + 8 * pd;
+    if (d != 0 && d != prevD) { m_padLast = true; m_padSony = padIsSony(j); m_mouseAimOn = false; }
+    bool capturing = m_capture >= 0;
+    static const int dirs[] = {-1, PAD_DUP, PAD_DDOWN, PAD_DLEFT, PAD_DRIGHT};
+    if (pd && pd != prevPd) onPadLogical(j, dirs[pd]);   // d-pad directions can be bound to actions
+    if (capturing || m_state == State::Playing || d == 0 || d == prevD) return;
     m_idleT = 0.f;
     static const K keys[] = {K::Up, K::Up, K::Down, K::Left, K::Right};
     onKey(keys[d]);
+}
+
+std::string Game::keyName(int key) {
+    using K = sf::Keyboard::Key;
+    K k = static_cast<K>(key);
+    if (k >= K::A && k <= K::Z) return std::string(1, static_cast<char>('A' + (key - static_cast<int>(K::A))));
+    if (k >= K::Num0 && k <= K::Num9) return std::string(1, static_cast<char>('0' + (key - static_cast<int>(K::Num0))));
+    if (k >= K::Numpad0 && k <= K::Numpad9) return "NUM" + std::to_string(key - static_cast<int>(K::Numpad0));
+    switch (k) {
+        case K::Space: return "SPACE";
+        case K::LShift: return "L-SHIFT";
+        case K::RShift: return "R-SHIFT";
+        case K::LControl: return "L-CTRL";
+        case K::RControl: return "R-CTRL";
+        case K::LAlt: return "L-ALT";
+        case K::RAlt: return "R-ALT";
+        case K::Enter: return "ENTER";
+        case K::Tab: return "TAB";
+        case K::Escape: return "ESC";
+        case K::Backspace: return "BKSP";
+        case K::Up: return "UP";
+        case K::Down: return "DOWN";
+        case K::Left: return "LEFT";
+        case K::Right: return "RIGHT";
+        case K::Comma: return ",";
+        case K::Period: return ".";
+        case K::Slash: return "/";
+        case K::Semicolon: return ";";
+        case K::Apostrophe: return "'";
+        case K::LBracket: return "[";
+        case K::RBracket: return "]";
+        case K::Grave: return "`";
+        case K::Hyphen: return "-";
+        case K::Equal: return "=";
+        case K::Backslash: return "\\";
+        default: break;
+    }
+    if (key < 0) return "-";
+    return "KEY " + std::to_string(key);
+}
+
+bool Game::keyBound(sf::Keyboard::Key k) const {
+    for (int v : m_set.keys) if (v == static_cast<int>(k)) return true;
+    return false;
+}
+
+// What to print next to an action on the hotbar: the pad input if a pad was used last.
+std::string Game::bindLabel(Act a) const {
+    int i = static_cast<int>(a);
+    if (m_padLast) return padName(m_set.pads[i]);
+    if (a == Act::Fire && m_set.mouseAim && m_mouseAimOn) return "CLICK";
+    return keyName(m_set.keys[i]);
+}
+
+void Game::defaultBindings() {
+    using K = sf::Keyboard::Key;
+    const K keys[ACT_COUNT] = {K::W, K::A, K::D, K::Space, K::LShift, K::Q, K::E, K::S, K::P};
+    const int pads[ACT_COUNT] = {PAD_RT, PAD_DLEFT, PAD_DRIGHT, PAD_SOUTH, PAD_EAST, PAD_WEST, PAD_NORTH, PAD_LB, PAD_START};
+    for (int i = 0; i < ACT_COUNT; i++) { m_set.keys[i] = static_cast<int>(keys[i]); m_set.pads[i] = pads[i]; }
 }
 
 // ======================================================================= mouse
@@ -78,7 +211,8 @@ void Game::onMouse(sf::Vector2i pixel, bool click) {
     if (!click && pixel == m_lastMouse) return;
     m_lastMouse = pixel;
     m_idleT = 0.f;
-    if (m_state == State::Playing) return;
+    m_padLast = false;
+    if (m_state == State::Playing) { if (m_set.mouseAim) m_mouseAimOn = true; return; }
     sf::Vector2f p = m_window.mapPixelToCoords(pixel, m_letterbox);
     // Hover is deliberately lazy: the pointer has to travel a real distance since the last
     // hover change, and the edges of each item are a dead zone, so small wobbles do nothing.
@@ -110,14 +244,29 @@ void Game::activateHit(int id, bool click) {
         if (click && m_hangarTab != id - 200) onKey(K::Tab);
     } else if (id == 299 || id == 399) {
         if (click) onKey(K::Escape);
-    } else if (id >= 400 && id < 500) {
+    } else if (id >= 400 && id < 450) {
         hover(m_setSel, id - 400);
-        if (click) onKey(m_setSel == SETTING_ROWS - 1 ? K::Enter : K::Right);
+        if (click) onKey(K::Enter);
+    } else if (id >= 450 && id < 460) {
+        if (click && m_setTab != id - 450) { m_setTab = id - 450; m_setSel = 0; m_audio.play(Sfx::Select, 50.f); }
+    } else if (id >= 800 && id < 840) {
+        if (m_capture >= 0) return;
+        int row = (id - 800) / 2, col = (id - 800) % 2;
+        bool was = m_ctlSel == row && (row >= ACT_COUNT || m_ctlCol == col);
+        if (m_ctlSel != row || (row < ACT_COUNT && m_ctlCol != col)) { m_ctlSel = row; if (row < ACT_COUNT) m_ctlCol = col; m_hoverMoved = true; m_audio.play(Sfx::Select, 30.f, 1.4f); }
+        if (click && (was || row >= ACT_COUNT)) onKey(K::Enter);
+    } else if (id == 910 || id == 911) {
+        hover(m_replaySel, id - 910);
+        if (click) { if (id == 910) saveReplayGif(); else onKey(K::Escape); }
+    } else if (id == 890) {
+        if (click) { m_guidePage = (m_guidePage + 1) % 3; m_audio.play(Sfx::Select, 50.f); }
+    } else if (id == 899) {
+        if (click) onKey(K::Escape);
     } else if (id >= 500 && id < 600) {
         hover(m_pauseSel, id - 500);
         if (click) onKey(K::Enter);
     } else if (id >= 700 && id < 704) {
-        if (m_stateT < 0.6f) return;
+        if (m_luT < 0.6f) return;
         bool was = m_luSel == id - 700;
         hover(m_luSel, id - 700);
         if (click && (was || id == 703)) onKey(K::Enter);
@@ -238,7 +387,7 @@ void Game::openLevelUp() {
         m_offer[2] = take(rest);
     }
     m_state = State::LevelUp;
-    m_stateT = 0.f;
+    m_luT = 0.f;
     m_luSel = 0;
     m_luMsgT = 0.f;
     m_audio.setLoop(Sfx::Laser, false);
@@ -281,7 +430,7 @@ void Game::buyPerk(int card) {
 
 void Game::levelUpKey(sf::Keyboard::Key k) {
     using K = sf::Keyboard::Key;
-    if (m_stateT < 0.6f) return;   // so a held fire button can't buy something by accident
+    if (m_luT < 0.6f) return;   // so a held fire button can't buy something by accident
     auto back = [&]() {
         m_state = State::Playing;
         for (auto& s : m_ships) s.invuln = std::max(s.invuln, 1.f);
@@ -312,7 +461,7 @@ void Game::drawLevelUp() {
     m_scene.draw(m_top);
     m_top.clear();
 
-    float bounce = std::max(0.f, 0.4f - m_stateT) * 80.f;
+    float bounce = std::max(0.f, 0.4f - m_luT) * 80.f;
     text("LEVEL UP!", {W / 2, 92.f - bounce}, 44, hsv(m_time * 250.f, 0.6f, 1.f), 0.5f, 4.f);
     text("PILOT LEVEL " + std::to_string(pilotLevel()) + "  -  PICK A PERK OR SKIP", {W / 2, 146.f}, 12, sf::Color::White, 0.5f, 2.f);
     text("YOUR SHARDS: " + std::to_string(wallet()), {W / 2, 174.f}, 12, sf::Color(150, 235, 255), 0.5f, 2.f);
@@ -383,26 +532,71 @@ void Game::drawAchievements() {
 }
 
 // ======================================================================= settings
+// Tabbed: VIDEO / AUDIO / CONTROLS / ACCESSIBILITY / GUIDE. Reachable from the title and pause menus.
+
+namespace {
+enum Row { R_DISPLAY, R_RES, R_CRT, R_BLOOM, R_PARTICLES, R_FPS, R_MUSIC, R_SFX, R_BUTTONMAP, R_STEER, R_DEADZONE,
+           R_MOUSEAIM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_HOWTO, R_POWERUPS, R_STORY, R_WINGMAN, R_REPLAY, R_BACK };
+const char* ROW_NAMES[] = {"DISPLAY", "WINDOW SIZE", "CRT FILTER", "BLOOM GLOW", "PARTICLES", "SHOW FPS", "MUSIC VOLUME",
+                           "SOUND VOLUME", "BUTTON MAP", "STEERING SPEED", "STICK DEADZONE", "MOUSE CROSSHAIR",
+                           "COLOR BLIND FILTER", "SCREEN SHAKE", "SCREEN FLASHES", "COLOR FRINGING", "MOTION BLUR",
+                           "HOW TO PLAY", "POWER-UPS", "THE STORY", "GHOST WINGMAN", "INSTANT REPLAY", "BACK"};
+const char* ROW_TIPS[] = {"F11 ALSO TOGGLES FULLSCREEN", "ONLY USED IN WINDOWED MODE", "SCANLINES AND A CURVED-SCREEN GLOW. F2 TOGGLES",
+                          "GLOW AROUND BRIGHT THINGS. TURN OFF IF THE GAME STUTTERS", "LOW = FEWER PARTICLES, FASTER ON OLD PCS",
+                          "FRAMES PER SECOND IN THE CORNER", "", "", "CHANGE WHICH KEY OR CONTROLLER BUTTON DOES WHAT",
+                          "HOW FAST THE SHIP TURNS", "HOW FAR THE STICK MUST MOVE BEFORE IT COUNTS",
+                          "SHIP TURNS TO FACE THE MOUSE. LEFT CLICK FIRES, RIGHT CLICK THRUSTS",
+                          "SHIFTS COLORS SO THEY ARE EASIER TO TELL APART", "HOW HARD THE SCREEN SHAKES ON EXPLOSIONS",
+                          "OFF = SOFTER FLASHES ON BOMBS AND BOSS DEATHS (PHOTOSENSITIVITY)",
+                          "THE RED/BLUE EDGE BLUR ON BIG HITS AND OVERDRIVE", "SMEARS FAST MOVEMENT. LOOKS COOL, SOME FIND IT HARD TO READ",
+                          "CONTROLS AND HOW THE GAME WORKS", "WHAT EVERY HEXAGON DOES", "HOW THE BELT CAME TO BE, AND THE MYTH OF THE SECOND BOMB",
+                          "LOOT BOXES CAN CONTAIN A CPU SHIP THAT FIGHTS NEXT TO YOU FOR 30 SECONDS",
+                          "KEEPS THE LAST 12 SECONDS SO YOU CAN WATCH AND SAVE THEM AS A GIF AFTER A RUN", ""};
+const char* TAB_NAMES[] = {"VIDEO", "AUDIO", "CONTROLS", "GAMEPLAY", "ACCESS.", "GUIDE"};
+constexpr int TAB_COUNT = 6;
+}  // namespace
+
+std::vector<int> Game::settingRows() const {
+    switch (m_setTab) {
+        case 0: return {R_DISPLAY, R_RES, R_CRT, R_BLOOM, R_PARTICLES, R_FPS, R_BACK};
+        case 1: return {R_MUSIC, R_SFX, R_BACK};
+        case 2: return {R_BUTTONMAP, R_STEER, R_DEADZONE, R_MOUSEAIM, R_BACK};
+        case 3: return {R_WINGMAN, R_REPLAY, R_BACK};
+        case 4: return {R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_BACK};
+        default: return {R_HOWTO, R_POWERUPS, R_STORY, R_BACK};
+    }
+}
 
 void Game::openSettings(State back) {
     m_settingsBack = back;
     m_state = State::Settings;
     m_setSel = 0;
+    m_capture = -1;
     m_audio.play(Sfx::Select, 50.f);
 }
 
 std::string Game::settingValue(int row) const {
     auto onoff = [](bool b) { return std::string(b ? "ON" : "OFF"); };
     switch (row) {
-        case 0: return m_set.fullscreen ? "FULLSCREEN" : "WINDOWED";
-        case 1: return std::to_string(RESOLUTIONS[m_set.res].w) + " X " + std::to_string(RESOLUTIONS[m_set.res].h);
-        case 2: return std::to_string(m_set.music) + "%";
-        case 3: return std::to_string(m_set.sfx) + "%";
-        case 4: return onoff(m_set.crt);
-        case 5: return onoff(m_set.bloom);
-        case 6: return m_set.shake == 0 ? "OFF" : m_set.shake == 1 ? "LOW" : "FULL";
-        case 7: return m_set.lowFx ? "LOW (FASTER)" : "HIGH";
-        case 8: return onoff(m_set.fps);
+        case R_DISPLAY: return m_set.fullscreen ? "FULLSCREEN" : "WINDOWED";
+        case R_RES: return std::to_string(RESOLUTIONS[m_set.res].w) + " X " + std::to_string(RESOLUTIONS[m_set.res].h);
+        case R_MUSIC: return std::to_string(m_set.music) + "%";
+        case R_SFX: return std::to_string(m_set.sfx) + "%";
+        case R_CRT: return onoff(m_set.crt);
+        case R_BLOOM: return onoff(m_set.bloom);
+        case R_SHAKE: return m_set.shake == 0 ? "OFF" : m_set.shake == 1 ? "LOW" : "FULL";
+        case R_PARTICLES: return m_set.lowFx ? "LOW (FASTER)" : "HIGH";
+        case R_FPS: return onoff(m_set.fps);
+        case R_STEER: return std::to_string(m_set.steer) + "%";
+        case R_DEADZONE: return std::to_string(m_set.deadzone) + "%";
+        case R_MOUSEAIM: return onoff(m_set.mouseAim);
+        case R_FILTER: return COLOR_FILTERS[m_set.colorFilter];
+        case R_FLASH: return m_set.flashes ? "FULL" : "REDUCED";
+        case R_ABERR: return onoff(m_set.aberration);
+        case R_BLUR: return onoff(m_set.motionBlur);
+        case R_WINGMAN: return onoff(m_set.wingman);
+        case R_REPLAY: return onoff(m_set.replay);
+        case R_BUTTONMAP: case R_HOWTO: case R_POWERUPS: case R_STORY: return "OPEN >";
         default: return "";
     }
 }
@@ -412,29 +606,58 @@ void Game::settingsKey(sf::Keyboard::Key k) {
     bool up = k == K::Up || k == K::W, down = k == K::Down || k == K::S;
     bool left = k == K::Left || k == K::A, right = k == K::Right || k == K::D;
     bool ok = k == K::Enter || k == K::Space;
+    auto rows = settingRows();
+    int n = static_cast<int>(rows.size());
     auto leave = [&]() {
         saveSettings();
         m_state = m_settingsBack;
         m_audio.play(Sfx::Select, 50.f);
     };
     if (k == K::Escape || k == K::Backspace) { leave(); return; }
-    if (up) { m_setSel = (m_setSel + SETTING_ROWS - 1) % SETTING_ROWS; m_audio.play(Sfx::Select, 40.f, 1.3f); return; }
-    if (down) { m_setSel = (m_setSel + 1) % SETTING_ROWS; m_audio.play(Sfx::Select, 40.f, 1.3f); return; }
+    if (k == K::Tab || k == K::PageDown || k == K::PageUp || k == K::Q || k == K::E) {
+        int d = (k == K::PageUp || k == K::Q) ? -1 : 1;
+        m_setTab = (m_setTab + TAB_COUNT + d) % TAB_COUNT;
+        m_setSel = 0;
+        m_audio.play(Sfx::Select, 50.f);
+        return;
+    }
+    if (up) { m_setSel = (m_setSel + n - 1) % n; m_audio.play(Sfx::Select, 40.f, 1.3f); return; }
+    if (down) { m_setSel = (m_setSel + 1) % n; m_audio.play(Sfx::Select, 40.f, 1.3f); return; }
     if (!left && !right && !ok) return;
+    m_setSel = std::clamp(m_setSel, 0, n - 1);
     int d = left ? -1 : 1;
     auto step = [&](int& v, int lo, int hi, int by) { v += d * by; if (v > hi) v = lo; if (v < lo) v = hi; };
     bool window = false;
-    switch (m_setSel) {
-        case 0: m_set.fullscreen = !m_set.fullscreen; window = true; break;
-        case 1: step(m_set.res, 0, RES_COUNT - 1, 1); window = !m_set.fullscreen; break;
-        case 2: step(m_set.music, 0, 100, 10); break;
-        case 3: step(m_set.sfx, 0, 100, 10); break;
-        case 4: m_set.crt = !m_set.crt; break;
-        case 5: m_set.bloom = !m_set.bloom; break;
-        case 6: step(m_set.shake, 0, 2, 1); break;
-        case 7: m_set.lowFx = !m_set.lowFx; break;
-        case 8: m_set.fps = !m_set.fps; break;
-        default: leave(); return;
+    switch (rows[m_setSel]) {
+        case R_DISPLAY: m_set.fullscreen = !m_set.fullscreen; window = true; break;
+        case R_RES: step(m_set.res, 0, RES_COUNT - 1, 1); window = !m_set.fullscreen; break;
+        case R_MUSIC: step(m_set.music, 0, 100, 10); break;
+        case R_SFX: step(m_set.sfx, 0, 100, 10); break;
+        case R_CRT: m_set.crt = !m_set.crt; break;
+        case R_BLOOM: m_set.bloom = !m_set.bloom; break;
+        case R_SHAKE: step(m_set.shake, 0, 2, 1); break;
+        case R_PARTICLES: m_set.lowFx = !m_set.lowFx; break;
+        case R_FPS: m_set.fps = !m_set.fps; break;
+        case R_STEER: step(m_set.steer, 50, 200, 10); break;
+        case R_DEADZONE: step(m_set.deadzone, 5, 60, 5); break;
+        case R_MOUSEAIM: m_set.mouseAim = !m_set.mouseAim; break;
+        case R_FILTER: step(m_set.colorFilter, 0, 3, 1); break;
+        case R_FLASH: m_set.flashes = !m_set.flashes; break;
+        case R_ABERR: m_set.aberration = !m_set.aberration; break;
+        case R_BLUR: m_set.motionBlur = !m_set.motionBlur; break;
+        case R_WINGMAN: m_set.wingman = !m_set.wingman; break;
+        case R_REPLAY: m_set.replay = !m_set.replay; break;
+        case R_BUTTONMAP:
+            if (!ok && !right) return;
+            m_state = State::Controls; m_ctlSel = 0; m_ctlCol = m_padLast ? 1 : 0; m_capture = -1;
+            m_audio.play(Sfx::Select, 50.f);
+            return;
+        case R_HOWTO: case R_POWERUPS: case R_STORY:
+            if (!ok && !right) return;
+            m_state = State::Guide; m_guidePage = rows[m_setSel] == R_HOWTO ? 0 : rows[m_setSel] == R_POWERUPS ? 1 : 2;
+            m_audio.play(Sfx::Select, 50.f);
+            return;
+        default: if (ok) leave(); return;
     }
     applySettings(window);
     saveSettings();
@@ -442,38 +665,180 @@ void Game::settingsKey(sf::Keyboard::Key k) {
 }
 
 void Game::drawSettings() {
+    auto rows = settingRows();
+    int n = static_cast<int>(rows.size());
+    m_setSel = std::clamp(m_setSel, 0, n - 1);
     gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 170));
-    gfx::rect(m_top, {240.f, 100.f}, {W - 480.f, 540.f}, sf::Color(10, 10, 25, 225));
-    gfx::rect(m_top, {240.f, 100.f}, {W - 480.f, 3.f}, hsv(m_time * 100.f + 60.f, 0.7f, 1.f));
-    const float top = 150.f, rowH = 44.f;
-    gfx::rect(m_top, {244.f, top + m_setSel * rowH - 18.f}, {W - 488.f, 36.f}, sf::Color(255, 140, 0, 50));
-    gfx::rect(m_top, {244.f, top + m_setSel * rowH - 18.f}, {4.f, 36.f}, sf::Color(255, 140, 0));
-    for (int i : {2, 3}) {   // volume bars
-        int v = i == 2 ? m_set.music : m_set.sfx;
-        for (int b = 0; b < 10; b++)
-            gfx::rect(m_top, {W / 2 + 40.f + b * 14.f, top + i * rowH - 7.f}, {10.f, 14.f}, b < v / 10 ? sf::Color(120, 230, 255) : sf::Color(50, 50, 70));
+    gfx::rect(m_top, {200.f, 150.f}, {W - 400.f, 470.f}, sf::Color(10, 10, 25, 225));
+    gfx::rect(m_top, {200.f, 150.f}, {W - 400.f, 3.f}, hsv(m_time * 100.f + 60.f, 0.7f, 1.f));
+    const float tabW = (W - 400.f) / TAB_COUNT;
+    for (int t = 0; t < TAB_COUNT; t++) {
+        sf::Color c = t == m_setTab ? sf::Color(255, 140, 0) : sf::Color(40, 40, 60);
+        gfx::rect(m_top, {200.f + t * tabW + 2.f, 108.f}, {tabW - 4.f, 36.f}, c);
+        hit(sf::FloatRect({200.f + t * tabW, 108.f}, {tabW, 36.f}), 450 + t);
+    }
+    const float top = 196.f, rowH = 46.f;
+    gfx::rect(m_top, {204.f, top + m_setSel * rowH - 19.f}, {W - 408.f, 38.f}, sf::Color(255, 140, 0, 50));
+    gfx::rect(m_top, {204.f, top + m_setSel * rowH - 19.f}, {4.f, 38.f}, sf::Color(255, 140, 0));
+    for (int i = 0; i < n; i++) {
+        int r = rows[i];
+        int v = r == R_MUSIC ? m_set.music : r == R_SFX ? m_set.sfx : -1;
+        if (v >= 0)
+            for (int b = 0; b < 10; b++)
+                gfx::rect(m_top, {W / 2 + 40.f + b * 14.f, top + i * rowH - 7.f}, {10.f, 14.f}, b < v / 10 ? sf::Color(120, 230, 255) : sf::Color(50, 50, 70));
     }
     m_scene.draw(m_top);
     m_top.clear();
 
-    text("SETTINGS", {240.f, 60.f}, 28, sf::Color::White, 0.f, 3.f);
-    for (int i = 0; i < SETTING_ROWS; i++) {
+    text("SETTINGS", {200.f, 64.f}, 28, sf::Color::White, 0.f, 3.f);
+    for (int t = 0; t < TAB_COUNT; t++)
+        text(TAB_NAMES[t], {200.f + (t + 0.5f) * tabW, 126.f}, 10, t == m_setTab ? sf::Color::Black : sf::Color(180, 180, 200), 0.5f);
+    for (int i = 0; i < n; i++) {
+        int r = rows[i];
         float y = top + i * rowH;
         bool sel = i == m_setSel;
         sf::Color c = sel ? sf::Color::White : sf::Color(190, 190, 210);
-        if (i == SETTING_ROWS - 1) text("BACK", {W / 2, y}, 14, sel ? sf::Color(255, 140, 0) : c, 0.5f);
+        if (r == R_BACK) text("BACK", {W / 2, y}, 14, sel ? sf::Color(255, 140, 0) : c, 0.5f);
         else {
-            text(SETTING_NAMES[i], {280.f, y}, 12, c, 0.f);
-            if (i == 2 || i == 3) text(settingValue(i), {W - 280.f, y}, 12, sf::Color(150, 235, 255), 1.f);
-            else text((sel ? "< " : "") + settingValue(i) + (sel ? " >" : ""), {W - 280.f, y}, 12, sf::Color(150, 235, 255), 1.f);
+            text(ROW_NAMES[r], {240.f, y}, 12, c, 0.f);
+            bool arrows = sel && r != R_BUTTONMAP && r != R_HOWTO && r != R_POWERUPS && r != R_STORY && r != R_MUSIC && r != R_SFX;
+            text((arrows ? "< " : "") + settingValue(r) + (arrows ? " >" : ""), {W - 240.f, y}, 12, sf::Color(150, 235, 255), 1.f);
         }
-        hit(sf::FloatRect({244.f, y - 20.f}, {W - 488.f, 40.f}), 400 + i);
+        hit(sf::FloatRect({204.f, y - 21.f}, {W - 408.f, 42.f}), 400 + i);
     }
-    const char* tips[] = {"F11 ALSO TOGGLES FULLSCREEN", "ONLY USED IN WINDOWED MODE", "", "", "SCANLINES + SCREEN CURVE GLOW. F2 TOGGLES",
-                          "GLOW AROUND BRIGHT THINGS. TURN OFF IF THE GAME STUTTERS",
-                          "HOW HARD THE SCREEN SHAKES ON EXPLOSIONS", "LOW = FEWER PARTICLES, FASTER ON OLD PCS", "FRAMES PER SECOND IN THE CORNER", ""};
-    text(tips[m_setSel], {W / 2, 612.f}, 8, sf::Color(140, 140, 165), 0.5f);
-    text("UP/DOWN SELECT   LEFT/RIGHT CHANGE   ESC BACK   (MOUSE + GAMEPAD WORK TOO)", {W / 2, 680.f}, 8, sf::Color(150, 150, 170), 0.5f);
+    text(ROW_TIPS[rows[m_setSel]], {W / 2, 590.f}, 8, sf::Color(140, 140, 165), 0.5f);
+    std::string hint = m_padLast ? std::string("UP/DOWN SELECT   LEFT/RIGHT CHANGE   ") + padName(PAD_LB) + "/" + padName(PAD_RB) + " TABS   " + padName(PAD_EAST) + " BACK"
+                                 : "UP/DOWN SELECT   LEFT/RIGHT CHANGE   TAB OR Q/E SWITCH TABS   ESC BACK   (MOUSE WORKS TOO)";
+    text(hint, {W / 2, 670.f}, 8, sf::Color(150, 150, 170), 0.5f);
+}
+
+// ---- button map
+
+void Game::controlsKey(sf::Keyboard::Key k) {
+    using K = sf::Keyboard::Key;
+    if (m_capture >= 0) {
+        if (k == K::Escape) { m_capture = -1; m_audio.play(Sfx::Select, 40.f, 0.8f); return; }
+        if (m_ctlCol == 0) {
+            for (auto& v : m_set.keys) if (v == static_cast<int>(k)) v = -1;   // a key does one thing at a time
+            m_set.keys[m_capture] = static_cast<int>(k);
+            m_capture = -1;
+            saveSettings();
+            m_audio.play(Sfx::Pickup, 70.f);
+        }
+        return;
+    }
+    const int rows = ACT_COUNT + 2;   // actions, RESET, BACK
+    if (k == K::Escape || k == K::Backspace) { saveSettings(); m_state = State::Settings; m_audio.play(Sfx::Select, 50.f); return; }
+    if (k == K::Up || k == K::W) { m_ctlSel = (m_ctlSel + rows - 1) % rows; m_audio.play(Sfx::Select, 40.f, 1.3f); }
+    if (k == K::Down || k == K::S) { m_ctlSel = (m_ctlSel + 1) % rows; m_audio.play(Sfx::Select, 40.f, 1.3f); }
+    if (k == K::Left || k == K::Right || k == K::A || k == K::D) { m_ctlCol = 1 - m_ctlCol; m_audio.play(Sfx::Select, 40.f, 1.3f); }
+    if (k != K::Enter && k != K::Space) return;
+    if (m_ctlSel == ACT_COUNT) { defaultBindings(); saveSettings(); m_audio.play(Sfx::Life, 60.f); return; }
+    if (m_ctlSel == ACT_COUNT + 1) { saveSettings(); m_state = State::Settings; m_audio.play(Sfx::Select, 50.f); return; }
+    m_capture = m_ctlSel;
+    m_stateT = 0.f;
+    m_audio.play(Sfx::Select, 60.f, 0.8f);
+}
+
+void Game::drawControls() {
+    gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 180));
+    gfx::rect(m_top, {200.f, 110.f}, {W - 400.f, 530.f}, sf::Color(10, 10, 25, 230));
+    gfx::rect(m_top, {200.f, 110.f}, {W - 400.f, 3.f}, hsv(m_time * 100.f + 200.f, 0.7f, 1.f));
+    const float top = 170.f, rowH = 38.f, colX[2] = {700.f, 920.f};
+    for (int i = 0; i < ACT_COUNT + 2; i++) {
+        float y = top + i * rowH + (i >= ACT_COUNT ? 12.f : 0.f);
+        bool sel = i == m_ctlSel;
+        if (i < ACT_COUNT) {
+            for (int c = 0; c < 2; c++) {
+                bool cell = sel && c == m_ctlCol;
+                sf::Color bg = cell ? (m_capture >= 0 ? hsv(m_time * 300.f, 0.6f, 0.9f) : sf::Color(255, 140, 0)) : sf::Color(35, 35, 55);
+                gfx::rect(m_top, {colX[c] - 95.f, y - 15.f}, {190.f, 30.f}, bg);
+                hit(sf::FloatRect({colX[c] - 95.f, y - 15.f}, {190.f, 30.f}), 800 + i * 2 + c);
+            }
+        } else {
+            if (sel) gfx::rect(m_top, {204.f, y - 17.f}, {W - 408.f, 34.f}, sf::Color(255, 140, 0, 50));
+            hit(sf::FloatRect({204.f, y - 17.f}, {W - 408.f, 34.f}), 800 + i * 2);
+        }
+    }
+    m_scene.draw(m_top);
+    m_top.clear();
+
+    text("BUTTON MAP", {200.f, 64.f}, 28, sf::Color::White, 0.f, 3.f);
+    text("KEYBOARD", {colX[0], 140.f}, 10, sf::Color(255, 200, 60), 0.5f);
+    text(m_padSony ? "CONTROLLER (PLAYSTATION)" : "CONTROLLER", {colX[1], 140.f}, 10, sf::Color(255, 200, 60), 0.5f);
+    for (int i = 0; i < ACT_COUNT + 2; i++) {
+        float y = top + i * rowH + (i >= ACT_COUNT ? 12.f : 0.f);
+        bool sel = i == m_ctlSel;
+        if (i < ACT_COUNT) {
+            text(ACT_NAMES[i], {240.f, y}, 12, sel ? sf::Color::White : sf::Color(190, 190, 210), 0.f);
+            for (int c = 0; c < 2; c++) {
+                bool cell = sel && c == m_ctlCol;
+                std::string v = cell && m_capture >= 0 ? (c == 0 ? "PRESS A KEY" : "PRESS A BUTTON") : c == 0 ? keyName(m_set.keys[i]) : padName(m_set.pads[i]);
+                text(v, {colX[c], y}, 10, cell ? sf::Color::Black : sf::Color(150, 235, 255), 0.5f);
+            }
+        } else text(i == ACT_COUNT ? "RESET TO DEFAULTS" : "BACK", {W / 2, y}, 12, sel ? sf::Color(255, 140, 0) : sf::Color(190, 190, 210), 0.5f);
+    }
+    text("THE LEFT STICK ALWAYS STEERS. MENUS ALWAYS USE ENTER/ESC AND " + std::string(padName(PAD_SOUTH)) + "/" + padName(PAD_EAST) + ".\n"
+         "IN CO-OP THESE KEYS ARE PLAYER 1. PLAYER 2 USES THE ARROW KEYS SIDE (SEE HOW TO PLAY).",
+         {W / 2, 598.f}, 8, sf::Color(140, 140, 165), 0.5f);
+    text(m_capture >= 0 ? "PRESS THE NEW KEY OR BUTTON   ESC CANCELS" : "UP/DOWN PICK   LEFT/RIGHT KEYBOARD OR CONTROLLER   ENTER CHANGE   ESC BACK",
+         {W / 2, 670.f}, 8, m_capture >= 0 ? sf::Color(255, 200, 60) : sf::Color(150, 150, 170), 0.5f);
+}
+
+// ---- guide pages (moved off the title screen)
+
+void Game::drawGuide() {
+    gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 180));
+    gfx::rect(m_top, {160.f, 110.f}, {W - 320.f, 530.f}, sf::Color(10, 10, 25, 230));
+    gfx::rect(m_top, {160.f, 110.f}, {W - 320.f, 3.f}, hsv(m_time * 100.f, 0.7f, 1.f));
+    if (m_guidePage == 1)
+        for (int i = 0; i < static_cast<int>(PickKind::COUNT); i++) {
+            sf::Vector2f c{220.f + (i % 2) * 460.f, 160.f + (i / 2) * 58.f};
+            std::vector<sf::Vector2f> hex;
+            for (int k = 0; k < 6; k++) hex.push_back(dir(k * 60.f));
+            gfx::poly(m_top, c, hex, 0.f, 16.f, sf::Color(15, 15, 25), sf::Color(40, 40, 60));
+            gfx::polyOutline(m_top, c, hex, 0.f, 16.f, 2.5f, PICKUPS[i].col);
+        }
+    m_scene.draw(m_top);
+    m_top.clear();
+    static const char* GUIDE_TITLES[] = {"HOW TO PLAY", "POWER-UPS", "THE STORY"};
+    text(GUIDE_TITLES[m_guidePage], {160.f, 64.f}, 28, sf::Color::White, 0.f, 3.f);
+    if (m_guidePage == 0) {
+        auto both = [&](Act a) { int i = static_cast<int>(a); return keyName(m_set.keys[i]) + " / " + (m_padSony ? PAD_NAMES_PS : PAD_NAMES_XBOX)[m_set.pads[i] < 0 ? 0 : m_set.pads[i]]; };
+        std::vector<std::string> lines = {
+            "FLY ............ " + both(Act::Thrust) + "  (STEER " + keyName(m_set.keys[1]) + "/" + keyName(m_set.keys[2]) + " OR LEFT STICK)",
+            "FIRE ........... " + both(Act::Fire) + (m_set.mouseAim ? "  OR LEFT CLICK (SHIP FACES THE CROSSHAIR)" : ""),
+            "DASH ........... " + both(Act::Dash) + "  (INVINCIBLE WHILE DASHING)",
+            "BOMB ........... " + both(Act::Bomb) + "  (CLEARS THE SCREEN)",
+            "OVERDRIVE ...... " + both(Act::Overdrive) + "  (WHEN THE METER IS FULL)",
+            "HYPERSPACE ..... " + both(Act::Hyper) + (m_save.wormhole ? "  (WORMHOLE JUMP)" : "  (RANDOM TELEPORT)"),
+            "PAUSE .......... " + both(Act::Pause) + " OR ESC",
+            "",
+            "CO-OP PLAYER 2: ARROWS FLY, R-CTRL FIRE, R-SHIFT DASH, . BOMB, , OVERDRIVE, DOWN HYPER",
+            "CHAIN KILLS FOR COMBOS UP TO x16. BOSS EVERY 5TH WAVE.",
+            "LEVEL UP TO PICK PERKS. SHOOT LOOT BOXES FOR RANDOM GOODIES (AND MAYBE GOD MODE).",
+        };
+        for (size_t i = 0; i < lines.size(); i++) text(lines[i], {200.f, 160.f + i * 38.f}, 10, sf::Color(220, 220, 230), 0.f);
+    } else if (m_guidePage == 2) {
+        int n = 0;
+        for (const auto& c : LORE) {
+            sf::Vector2f p{200.f + (n % 2) * 460.f, 150.f + (n / 2) * 140.f};
+            text(c.title, p, 12, c.col, 0.f, 2.f);
+            text(c.body, p + sf::Vector2f{0.f, 52.f}, 10, sf::Color(220, 220, 230), 0.f);
+            n++;
+        }
+        text("LOOT BOX RUMOURS: GOD MODE (RARE), GHOST WINGMAN (BOSS FIGHTS), ANTIMATTER BOMB (MYTH)", {W / 2, 560.f}, 8, sf::Color(230, 210, 255), 0.5f);
+    } else {
+        for (int i = 0; i < static_cast<int>(PickKind::COUNT); i++) {
+            sf::Vector2f c{220.f + (i % 2) * 460.f, 160.f + (i / 2) * 58.f};
+            text(PICKUPS[i].letter, c + sf::Vector2f{1, 1}, 12, sf::Color::White, 0.5f);
+            text(PICKUPS[i].name, c + sf::Vector2f{32, 0}, 12, PICKUPS[i].col, 0.f);
+        }
+    }
+    static const char* NEXT[] = {"POWER-UPS >", "THE STORY >", "HOW TO PLAY >"};
+    button(NEXT[m_guidePage], {W / 2 - 160.f, 610.f}, 10, false, 890);
+    button("BACK", {W / 2 + 160.f, 610.f}, 10, true, 899);
+    text("LEFT/RIGHT SWITCH PAGE   ESC BACK", {W / 2, 670.f}, 8, sf::Color(150, 150, 170), 0.5f);
 }
 
 void Game::applySettings(bool window) {
@@ -494,6 +859,7 @@ void Game::applySettings(bool window) {
 
 void Game::loadSettings() {
     m_set = Settings{};
+    defaultBindings();
     std::ifstream f(SETTINGS_FILE);
     std::string line;
     while (std::getline(f, line)) {
@@ -510,6 +876,19 @@ void Game::loadSettings() {
         else if (key == "shake") m_set.shake = std::clamp(v, 0, 2);
         else if (key == "lowfx") m_set.lowFx = v != 0;
         else if (key == "fps") m_set.fps = v != 0;
+        else if (key == "steer") m_set.steer = std::clamp(v, 50, 200);
+        else if (key == "deadzone") m_set.deadzone = std::clamp(v, 5, 60);
+        else if (key == "mouseaim") m_set.mouseAim = v != 0;
+        else if (key == "colorfilter") m_set.colorFilter = std::clamp(v, 0, 3);
+        else if (key == "flashes") m_set.flashes = v != 0;
+        else if (key == "aberration") m_set.aberration = v != 0;
+        else if (key == "motionblur") m_set.motionBlur = v != 0;
+        else if (key == "wingman") m_set.wingman = v != 0;
+        else if (key == "replay") m_set.replay = v != 0;
+        else if (key == "bind") {   // bind <action> <key> <pad>
+            int k = -1, p = -1;
+            if (v >= 0 && v < ACT_COUNT && (in >> k >> p)) { m_set.keys[v] = k; m_set.pads[v] = std::clamp(p, -1, PAD_IN_COUNT - 1); }
+        }
     }
 }
 
@@ -517,7 +896,10 @@ void Game::saveSettings() {
     std::ofstream f(SETTINGS_FILE);
     f << "fullscreen " << m_set.fullscreen << "\nres " << m_set.res << "\nmusic " << m_set.music << "\nsfx " << m_set.sfx
       << "\ncrt " << m_set.crt << "\nbloom " << m_set.bloom << "\nshake " << m_set.shake << "\nlowfx " << m_set.lowFx
-      << "\nfps " << m_set.fps << '\n';
+      << "\nfps " << m_set.fps << "\nsteer " << m_set.steer << "\ndeadzone " << m_set.deadzone << "\nmouseaim " << m_set.mouseAim
+      << "\ncolorfilter " << m_set.colorFilter << "\nflashes " << m_set.flashes << "\naberration " << m_set.aberration
+      << "\nmotionblur " << m_set.motionBlur << "\nwingman " << m_set.wingman << "\nreplay " << m_set.replay << '\n';
+    for (int i = 0; i < ACT_COUNT; i++) f << "bind " << i << ' ' << m_set.keys[i] << ' ' << m_set.pads[i] << '\n';
 }
 
 // ======================================================================= save file
