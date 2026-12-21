@@ -197,7 +197,7 @@ void Audio::play(Sfx s, float volume, float pitch) {
         if (v->getStatus() != sf::SoundSource::Status::Playing || tries == m_voices.size() - 1) {
             v->stop();
             v->setBuffer(m_buf[static_cast<size_t>(s)]);
-            v->setVolume(volume);
+            v->setVolume(volume * m_sfxMaster);
             v->setPitch(pitch);
             v->play();
             m_next = (m_next + tries + 1) % m_voices.size();
@@ -213,14 +213,14 @@ void Audio::setLoop(Sfx s, bool on, float pitch) {
     on = on && !m_muted;
     bool playing = snd->getStatus() == sf::SoundSource::Status::Playing;
     snd->setPitch(pitch);
-    if (on && !playing) { snd->setVolume(s == Sfx::Laser ? 70.f : 45.f); snd->play(); }
+    if (on && !playing) { snd->setVolume((s == Sfx::Laser ? 70.f : 45.f) * m_sfxMaster); snd->play(); }
     if (!on && playing) snd->stop();
 }
 
 void Audio::music(Track t, float volume) {
     if (!m_ready) return;
     m_musicVol = volume;
-    m_musicSnd->setVolume(m_muted ? 0.f : volume);
+    m_musicSnd->setVolume(m_muted ? 0.f : volume * m_musicMaster);
     if (t == m_track) return;
     m_track = t;
     m_musicSnd->stop();
@@ -237,6 +237,15 @@ void Audio::setMusicPitch(float p) {
 void Audio::toggleMute() {
     m_muted = !m_muted;
     if (!m_ready) return;
-    m_musicSnd->setVolume(m_muted ? 0.f : m_musicVol);
+    m_musicSnd->setVolume(m_muted ? 0.f : m_musicVol * m_musicMaster);
     if (m_muted) { m_laserLoop->stop(); m_ufoLoop->stop(); }
+}
+
+void Audio::setVolumes(int music, int sfx) {
+    m_musicMaster = std::clamp(music, 0, 100) / 100.f;
+    m_sfxMaster = std::clamp(sfx, 0, 100) / 100.f;
+    if (!m_ready) return;
+    m_musicSnd->setVolume(m_muted ? 0.f : m_musicVol * m_musicMaster);
+    m_laserLoop->setVolume(70.f * m_sfxMaster);
+    m_ufoLoop->setVolume(45.f * m_sfxMaster);
 }

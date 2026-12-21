@@ -76,6 +76,7 @@ struct SkinInfo {
     SkinStyle style;
     bool rainbow;
 };
+// cost -1 = unlocked only by an achievement
 inline const SkinInfo SKINS[] = {
     {"STANDARD ISSUE", "TWIN-ENGINE FIGHTER. RELIABLE.", 0, {235, 240, 250}, {230, 30, 30}, {140, 220, 255}, SkinStyle::Fighter, false},
     {"THE ORIGINAL", "A WHITE CIRCLE WITH A RED LINE. CLASSIC.", 50, {255, 255, 255}, {255, 0, 0}, {255, 160, 60}, SkinStyle::Original, false},
@@ -84,7 +85,45 @@ inline const SkinInfo SKINS[] = {
     {"NEON RUNNER", "BUILT FOR NIGHT DRIVES", 450, {40, 255, 230}, {255, 60, 200}, {60, 255, 230}, SkinStyle::Fighter, false},
     {"GOLD PLATED", "FLEX ON THE ASTEROIDS", 600, {255, 205, 60}, {255, 255, 255}, {255, 230, 120}, SkinStyle::Fighter, false},
     {"PRISM", "EVERY COLOUR AT ONCE", 1000, {255, 255, 255}, {255, 255, 255}, {255, 255, 255}, SkinStyle::Fighter, true},
-    {"STOLEN SAUCER", "THE UFOS WANT IT BACK", 1200, {110, 120, 150}, {140, 255, 120}, {140, 255, 120}, SkinStyle::Saucer, false},
-    {"LIL MOTHERROCK", "IF YOU CAN'T BEAT THEM, BE THEM", 1500, {130, 125, 135}, {255, 60, 40}, {255, 120, 60}, SkinStyle::Rock, false},
+    {"STOLEN SAUCER", "THE UFOS WANT IT BACK", -1, {110, 120, 150}, {140, 255, 120}, {140, 255, 120}, SkinStyle::Saucer, false},
+    {"LIL MOTHERROCK", "IF YOU CAN'T BEAT THEM, BE THEM", -1, {130, 125, 135}, {255, 60, 40}, {255, 120, 60}, SkinStyle::Rock, false},
+    {"COMBO KING", "ROYALTY. x16 ROYALTY.", -1, {120, 60, 200}, {255, 210, 40}, {255, 210, 40}, SkinStyle::Fighter, false},
+    {"ROCKWORM JR", "IT FOLLOWS YOU HOME", -1, {150, 110, 90}, {255, 150, 60}, {255, 170, 80}, SkinStyle::Rock, false},
+    {"INFERNO", "CHAIN REACTIONS ONLY", -1, {120, 30, 20}, {255, 140, 20}, {255, 90, 20}, SkinStyle::Fighter, false},
+    {"GHOST", "THEY NEVER TOUCHED YOU", -1, {200, 240, 255}, {120, 255, 255}, {200, 255, 255}, SkinStyle::Fighter, false},
+    {"GLADIATOR", "BOSSES FEAR THIS PAINT JOB", -1, {190, 120, 60}, {230, 40, 40}, {255, 200, 120}, SkinStyle::Fighter, false},
+    {"TWIN STAR", "BETTER WITH A FRIEND", -1, {60, 120, 255}, {255, 160, 40}, {120, 180, 255}, SkinStyle::Fighter, false},
+    {"DIAMOND", "5,000 SHARDS LATER...", -1, {170, 240, 255}, {255, 255, 255}, {170, 240, 255}, SkinStyle::Fighter, true},
 };
 constexpr int SKIN_COUNT = static_cast<int>(sizeof(SKINS) / sizeof(SKINS[0]));
+
+// ------------------------------------------------------------------ achievements
+enum class Ach { FirstContact, RockBottom, ComboKing, Motherslayer, SaucerHunter, WormFood, ChainReaction,
+                 Untouchable, TeamPlayer, BossRusher, DailyGrind, Overdriven, Hoarder, COUNT };
+struct AchInfo { const char* name; const char* desc; int shards; int skin; };   // skin -1 = shard reward only
+inline const AchInfo ACHIEVEMENTS[] = {
+    {"FIRST CONTACT", "DESTROY YOUR FIRST ROCK", 25, -1},
+    {"ROCK BOTTOM", "DESTROY 1,000 ROCKS (ALL RUNS)", 300, -1},
+    {"COMBO KING", "REACH THE x16 MULTIPLIER", 0, 9},
+    {"MOTHERSLAYER", "DEFEAT THE MOTHERROCK", 0, 8},
+    {"SAUCER HUNTER", "DEFEAT SAUCERZILLA", 0, 7},
+    {"WORM FOOD", "DEFEAT THE ROCKWORM", 0, 10},
+    {"CHAIN REACTION", "DESTROY 10 ROCKS IN ONE SECOND", 0, 11},
+    {"UNTOUCHABLE", "CLEAR 5 WAVES IN A ROW WITHOUT A HIT", 0, 12},
+    {"TEAM PLAYER", "REACH WAVE 5 IN CO-OP", 0, 14},
+    {"BOSS RUSHER", "BEAT 3 BOSSES IN ONE BOSS RUSH", 0, 13},
+    {"DAILY GRIND", "SCORE 10,000 IN A DAILY CHALLENGE", 250, -1},
+    {"OVERDRIVEN", "TRIGGER OVERDRIVE 10 TIMES", 150, -1},
+    {"HOARDER", "EARN 5,000 SHARDS IN TOTAL", 0, 15},
+};
+
+// ------------------------------------------------------------------ modes + settings
+struct ModeInfo { const char* name; const char* desc; };
+inline const ModeInfo MODES[] = {
+    {"ARCADE", "ENDLESS WAVES. A BOSS EVERY 5TH WAVE."},
+    {"BOSS RUSH", "NOTHING BUT BOSSES, BACK TO BACK."},
+    {"DAILY CHALLENGE", "TWO MUTATORS AT ONCE. A NEW COMBO EVERY DAY."},
+};
+struct Res { unsigned w, h; };
+inline const Res RESOLUTIONS[] = {{1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}};
+constexpr int RES_COUNT = 4;

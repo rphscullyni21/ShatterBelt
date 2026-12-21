@@ -23,7 +23,7 @@ if(NOT SFML_FOUND)
 endif()
 
 add_executable(shatterbelt
-    src/main.cpp src/game.cpp src/render.cpp src/audio.cpp)
+    src/main.cpp src/game.cpp src/render.cpp src/meta.cpp src/audio.cpp)
 target_link_libraries(shatterbelt PRIVATE SFML::Graphics SFML::Audio)
 if(MSVC)
     target_compile_options(shatterbelt PRIVATE /W3)

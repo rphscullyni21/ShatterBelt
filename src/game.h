@@ -96,7 +96,9 @@ struct SaveData {              // persists between runs
     long shards = 0;
     std::array<int, static_cast<size_t>(Upg::COUNT)> up{};
     std::array<bool, SKIN_COUNT> owned{};
-    int skin = 0;
+    int skin = 0, skin2 = 0;
+    unsigned ach = 0;
+    long lifetimeKills = 0, lifetimeOd = 0, lifetimeShards = 0;
 };
 
 struct Segment { sf::Vector2f pos; float r, hp, flash = 0.f; };
@@ -134,7 +136,29 @@ struct Ship {
     float invuln = 0.f, dashCd = 0.f, dashT = 0.f, hyperCd = 0.f, fireCd = 0.f;
     float explodeR = 0.f;   // the original red expanding-circle death, kept
     float respawnT = 0.f;
+    bool active = true;     // is this player in the game (co-op)
+    bool laserOn = false;
+    sf::Vector2f laserEnd;
+    float droneFire = 0.f;
 };
+
+struct Edges { bool dash = false, bomb = false, od = false, hyper = false; };   // per-player button presses
+
+enum class Mode { Arcade, BossRush, Daily, COUNT };
+
+struct Settings {
+    bool fullscreen = false;
+    int res = 0;            // index into RESOLUTIONS
+    int music = 70, sfx = 80;
+    bool crt = true, bloom = true;
+    int shake = 2;          // 0 off, 1 low, 2 full
+    bool lowFx = false;     // performance mode
+    bool fps = false;
+};
+
+struct RunStats { int untouchable = 0, bosses = 0; std::deque<float> killTimes; };
+
+struct Hit { sf::FloatRect r; int id; };
 
 struct Input {
     bool left = false, right = false, thrust = false, fire = false;
@@ -143,7 +167,7 @@ struct Input {
 
 struct HighScore { std::string name; long score; int wave; };
 
-enum class State { Title, Playing, Paused, GameOver, Hangar };
+enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Settings };
 enum class Phase { Intro, Active, Clear, BossIntro };
 
 struct Options {
@@ -156,6 +180,10 @@ struct Options {
     int forceMutator = 0;       // testing: force a wave mutator
     int lives = START_LIVES;
     int hangarTab = -1;         // testing: open straight into the hangar on this tab
+    int players = 1;
+    int mode = 0;
+    bool bot = false;           // testing: a real run flown by the autopilot
+    std::string screen;         // testing: "settings" or "achievements"
 };
 
 // ----------------------------------------------------------------- game
@@ -173,19 +201,48 @@ private:
     void update(float dt);
     void updatePlaying(float dt);
     void handleEvent(const sf::Event& ev);
+    void onKey(sf::Keyboard::Key k);
+    void onPadButton(unsigned j, unsigned button);
+    void onPadMove(unsigned j);
+    void onMouse(sf::Vector2i pixel, bool click);
+    void activateHit(int id, bool click);
+    int padPlayer(unsigned j) const;
+    void hit(sf::FloatRect r, int id) { m_hits.push_back({r, id}); }
 
     // player
-    Input readInput();
-    Input botInput();
-    void updateShip(float dt, const Input& in);
-    void fire();
+    Input readInput(int p);
+    Input botInput(int p);
+    void updateShip(int p, float dt, const Input& in);
+    void fire(int p);
     void spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::Color col, float life, float r = 3.f, float dmg = 1.f, int pierce = 0);
-    void killShip();
-    void respawnShip();
-    void useBomb();
-    void startOverdrive();
-    bool shipVulnerable() const;
-    float shipRadius() const;
+    void killShip(int p);
+    void respawnShip(int p);
+    void useBomb(int p);
+    void startOverdrive(int p);
+    bool shipVulnerable(int p) const;
+    bool anyAlive() const;
+    sf::Vector2f focusPos() const;
+    Ship& nearestShip(sf::Vector2f from);
+    void collideShip(int p, bool ram);
+    bool has(Mutator m) const { return (m_muts >> static_cast<unsigned>(m)) & 1u; }
+    std::string mutatorNames() const;
+
+    // modes, achievements, settings
+    void unlock(Ach a);
+    void onBossKilled(BossKind k);
+    void drawAchievements();
+    void drawSettings();
+    void settingsKey(sf::Keyboard::Key k);
+    void applySettings(bool window);
+    void loadSettings();
+    void saveSettings();
+    void openSettings(State back);
+    std::string scoreFile() const;
+    static int todayDate();
+    unsigned dailyMutators() const;
+    void drawToast();
+    void button(const std::string& label, sf::Vector2f c, unsigned size, bool sel, int id);
+    std::string settingValue(int row) const;
 
     // world
     Rock makeRock(int size, RockKind kind, sf::Vector2f pos, sf::Vector2f vel);
@@ -212,7 +269,7 @@ private:
     // fx
     void explosion(sf::Vector2f pos, float size, sf::Color col);
     void sparks(sf::Vector2f pos, int n, sf::Color col, float speed, float life = 0.5f);
-    void shake(float amount) { m_trauma = std::min(1.f, m_trauma + amount); }
+    void shake(float amount) { m_trauma = std::min(1.f, m_trauma + amount * (m_set.shake == 0 ? 0.f : m_set.shake == 1 ? 0.4f : 1.f)); }
     void updateParticles(float dt);
 
     // rendering
@@ -224,7 +281,7 @@ private:
     void drawShipShape(gfx::VA& va, gfx::VA& glow, sf::Vector2f pos, float angle, float r, sf::Color body, float alpha, int skin = -1);
     void drawHangar();
     void hangarKey(sf::Keyboard::Key k);
-    sf::Color skinFlame(float t) const;
+    sf::Color skinFlame(float t, int skin) const;
     void text(const std::string& s, sf::Vector2f pos, unsigned size, sf::Color col, float align = 0.f, float outline = 0.f);
     sf::Color rockColor(const Rock& rk) const;
     void setupPost();
@@ -247,8 +304,6 @@ private:
     sf::Shader m_blur, m_post, m_bright;
     sf::View m_letterbox;
     bool m_shaders = false;
-    bool m_crt = true;
-    bool m_fullscreen = false;
     sf::Font m_font;
     Audio m_audio;
 
@@ -268,7 +323,10 @@ private:
     float m_shotT = 0.f;
     int m_shotN = 0;
 
-    Ship m_ship;
+    std::array<Ship, 2> m_ships;
+    int m_nPlayers = 1;
+    Mode m_mode = Mode::Arcade;
+    RunStats m_stats;
     std::vector<Rock> m_rocks, m_newRocks;
     std::vector<Bullet> m_bullets;
     std::vector<Singularity> m_holes;
@@ -287,11 +345,9 @@ private:
     float m_comboT = 0.f, m_meter = 0.f;
     Weapon m_weapon = Weapon::Blaster;
     float m_weaponT = 0.f;
-    float m_shieldT = 0.f, m_warpT = 0.f, m_megaT = 0.f, m_droneT = 0.f, m_droneFire = 0.f, m_odT = 0.f;
-    bool m_laserOn = false;
-    sf::Vector2f m_laserEnd;
+    float m_shieldT = 0.f, m_warpT = 0.f, m_megaT = 0.f, m_droneT = 0.f, m_odT = 0.f;
     bool m_tookDamage = false;
-    Mutator m_mut = Mutator::None;
+    unsigned m_muts = 0;   // bitmask of active Mutators
     float m_meteorT = 0.f, m_ufoT = 20.f;
     float m_bombWave = -1.f;           // radius of the bomb shockwave while expanding
     sf::Vector2f m_bombPos;
@@ -300,7 +356,19 @@ private:
     float m_shoutT = 0.f;
 
     // input edges (from events)
-    bool m_pDash = false, m_pBomb = false, m_pOd = false, m_pHyper = false;
+    Edges m_edges[2];
+    int m_padDir[sf::Joystick::Count] = {};
+    std::vector<Hit> m_hits;
+    sf::Vector2i m_lastMouse{-1, -1};
+
+    // menus
+    int m_pauseSel = 0, m_goSel = 0, m_setSel = 0, m_achScroll = 0;
+    State m_settingsBack = State::Title;
+    Settings m_set;
+    char m_curLetter = 'A';
+    std::deque<std::string> m_toasts;
+    float m_toastT = 0.f;
+    float m_fps = 60.f;
 
     // high scores
     std::vector<HighScore> m_scores;

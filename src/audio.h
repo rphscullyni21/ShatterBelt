@@ -27,6 +27,7 @@ public:
     void music(Track t, float volume = 55.f);
     void setMusicPitch(float p);
     void toggleMute();
+    void setVolumes(int music, int sfx);   // 0..100 master levels from the settings menu
     bool muted() const { return m_muted; }
 
 private:
@@ -39,4 +40,5 @@ private:
     bool m_ready = false;
     Track m_track = Track::None;
     float m_musicVol = 55.f;
+    float m_musicMaster = 1.f, m_sfxMaster = 1.f;
 };

@@ -9,6 +9,10 @@
  *     --mute            no audio
  *     --quit-after S    close after S seconds
  *     --shots DIR       save a screenshot every --shot-every seconds (default 2)
+ *     --players N       1 or 2 (couch co-op)
+ *     --mode N          0 arcade, 1 boss rush, 2 daily challenge
+ *     --bot             start a real (non-demo) run flown by the autopilot: saves, shards and achievements count
+ *     --screen NAME     open on "settings" or "achievements"
  */
 #include <cstdlib>
 #include <cstring>
@@ -28,6 +32,10 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--mutator")) opt.forceMutator = std::atoi(next());
         else if (!std::strcmp(argv[i], "--hangar")) opt.hangarTab = std::atoi(next());
         else if (!std::strcmp(argv[i], "--lives")) opt.lives = std::atoi(next());
+        else if (!std::strcmp(argv[i], "--players")) opt.players = std::atoi(next()) == 2 ? 2 : 1;
+        else if (!std::strcmp(argv[i], "--mode")) opt.mode = std::atoi(next());
+        else if (!std::strcmp(argv[i], "--bot")) opt.bot = true;
+        else if (!std::strcmp(argv[i], "--screen")) opt.screen = next();
         else if (!std::strcmp(argv[i], "--shot-every")) opt.shotEvery = static_cast<float>(std::atof(next()));
     }
     // Run from the folder that holds the executable so assets/ and the score file are found

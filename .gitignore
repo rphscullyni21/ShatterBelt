@@ -2,3 +2,6 @@ build/
 *.exe
 shatterbelt_scores.txt
 shatterbelt_save.txt
+shatterbelt_settings.txt
+shatterbelt_scores_bossrush.txt
+shatterbelt_daily_*.txt

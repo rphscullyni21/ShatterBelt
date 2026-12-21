@@ -30,17 +30,26 @@ Game::Game(const Options& opt) : m_opt(opt) {
     for (int i = 0; i < 260; i++)
         m_stars.push_back({{frand(0, W), frand(0, H)}, frand(0.1f, 1.f), frand(0, 6.28f)});
 
+    loadSettings();
+    loadSave();
+    if (m_set.fullscreen || m_set.res != 0) applySettings(true);
+    applySettings(false);
     setupPost();
     updateLetterbox();
     loadScores();
-    loadSave();
 
+    m_nPlayers = m_opt.players;
+    m_mode = static_cast<Mode>(std::clamp(m_opt.mode, 0, 2));
+    loadScores();
     if (m_opt.demo) newRun(true);
+    else if (m_opt.bot) newRun(false);
     else {
         m_state = State::Title;
         for (int i = 0; i < 7; i++) m_rocks.push_back(makeRock(irand(1, 3), RockKind::Normal, {frand(0, W), frand(0, H)}, randDir() * frand(20, 60)));
         m_audio.music(Track::Main, 40.f);
         if (m_opt.hangarTab >= 0) { m_state = State::Hangar; m_hangarTab = m_opt.hangarTab; m_hangarSel = 2; }
+        if (m_opt.screen == "settings") openSettings(State::Title);
+        if (m_opt.screen == "achievements") m_state = State::Achievements;
     }
 }
 
@@ -80,14 +89,26 @@ void Game::run() {
 
 void Game::newRun(bool demo) {
     m_demo = demo;
+    if (demo && !m_opt.demo) { m_nPlayers = 1; m_mode = Mode::Arcade; }   // attract mode is always solo arcade
+    if (m_mode == Mode::Daily) util::rng().seed(static_cast<unsigned>(todayDate()));   // same opening for everyone today
+    else util::rng().seed(std::random_device{}());
+    loadScores();
+    m_stats = RunStats{};
+    m_goSel = 0;
+    m_muts = 0;
     m_state = State::Playing;
     m_stateT = 0.f;
-    m_ship = Ship{};
-    m_ship.invuln = 1.5f;
+    for (int p = 0; p < 2; p++) {
+        m_ships[p] = Ship{};
+        m_ships[p].active = p < m_nPlayers;
+        m_ships[p].alive = m_ships[p].active;
+        m_ships[p].invuln = 1.5f;
+        if (m_nPlayers == 2) m_ships[p].pos = {W / 2 + (p == 0 ? -70.f : 70.f), H / 2};
+    }
     m_rocks.clear(); m_newRocks.clear(); m_bullets.clear(); m_holes.clear(); m_ufos.clear();
     m_pickups.clear(); m_popups.clear(); m_blasts.clear(); m_boss.reset();
     m_score = 0; m_nextLife = EXTRA_LIFE_EVERY;
-    m_lives = m_opt.lives + up(Upg::Hull); m_bombs = START_BOMBS + up(Upg::BombBay);
+    m_lives = m_opt.lives + up(Upg::Hull) + (m_nPlayers == 2 ? 1 : 0) + (m_mode == Mode::BossRush ? 2 : 0); m_bombs = START_BOMBS + up(Upg::BombBay);
     m_shards.clear(); m_runShards = 0; m_banked = false;
     m_combo = m_bestCombo = m_kills = m_lastShout = 0;
     m_comboT = m_meter = 0.f;
@@ -107,7 +128,7 @@ void Game::toTitle() {
     m_state = State::Title;
     m_stateT = 0.f;
     m_idleT = 0.f;
-    m_mut = Mutator::None;
+    m_muts = 0;
     m_boss.reset();
     m_ufos.clear();
     m_holes.clear();
@@ -124,50 +145,58 @@ void Game::startWave(int n) {
     m_wave = n;
     m_phaseT = 0.f;
     m_tookDamage = false;
-    m_mut = Mutator::None;
+    m_muts = 0;
     m_meteorT = 0.f;
     m_ufoT = frand(14.f, 24.f);
     m_subBanner.clear();
+    if (!m_demo && m_nPlayers == 2 && n >= 5) unlock(Ach::TeamPlayer);
 
     auto edgeSpot = [&]() {
         for (int tries = 0; tries < 30; tries++) {
             sf::Vector2f p{frand(0, W), frand(0, H)};
-            if (len(p - m_ship.pos) > 260.f) return p;
+            if (len(p - m_ships[0].pos) > 260.f && len(p - m_ships[1].pos) > 260.f) return p;
         }
         return sf::Vector2f{0.f, 0.f};
     };
 
-    if (n % 5 == 0) {
+    if (m_mode == Mode::Daily) m_muts = dailyMutators();
+
+    bool bossWave = m_mode == Mode::BossRush || n % 5 == 0;
+    if (bossWave) {
         m_phase = Phase::BossIntro;
-        m_banner = "WARNING";
-        spawnBoss(n / 5 - 1);
+        m_banner = m_mode == Mode::BossRush ? "BOSS " + std::to_string(n) : "WARNING";
+        spawnBoss(m_mode == Mode::BossRush ? n - 1 : n / 5 - 1);
         m_subBanner = m_boss->name + " APPROACHES";
         m_audio.play(Sfx::Warning, 90.f);
         m_audio.music(Track::Boss, 60.f);
-        for (int i = 0; i < 2; i++) m_rocks.push_back(makeRock(3, RockKind::Normal, edgeSpot(), randDir() * frand(30, 60)));
+        int rocks = m_mode == Mode::BossRush ? 0 : 2;
+        for (int i = 0; i < rocks; i++) m_rocks.push_back(makeRock(3, RockKind::Normal, edgeSpot(), randDir() * frand(30, 60)));
         return;
     }
 
     m_phase = Phase::Intro;
     m_banner = "WAVE " + std::to_string(n);
-    if (n == 3 || (n > 3 && chance(0.65f))) {
-        m_mut = static_cast<Mutator>(irand(1, static_cast<int>(Mutator::COUNT) - 1));
-        m_subBanner = MUTATORS[static_cast<int>(m_mut)].name;
-    }
-    if (m_opt.forceMutator > 0 && m_opt.forceMutator < static_cast<int>(Mutator::COUNT)) {
-        m_mut = static_cast<Mutator>(m_opt.forceMutator);
-        m_subBanner = MUTATORS[m_opt.forceMutator].name;
-    }
+    if (m_mode == Mode::Arcade && (n == 3 || (n > 3 && chance(0.65f))))
+        m_muts = 1u << irand(1, static_cast<int>(Mutator::COUNT) - 1);
+    if (m_opt.forceMutator > 0 && m_opt.forceMutator < static_cast<int>(Mutator::COUNT)) m_muts = 1u << m_opt.forceMutator;
+    m_subBanner = mutatorNames();
     m_audio.music(Track::Main, 55.f);
 
     int count = std::min(3 + n, 13);
     float speedBoost = std::min(n * 5.f, 60.f);
     for (int i = 0; i < count; i++)
         m_rocks.push_back(makeRock(3, randomRockKind(), edgeSpot(), randDir() * frand(30.f + speedBoost, 70.f + speedBoost)));
-    if (m_mut == Mutator::MegaRocks)
+    if (has(Mutator::MegaRocks))
         for (int i = 0; i < 2; i++) m_rocks.push_back(makeRock(4, RockKind::Normal, edgeSpot(), randDir() * frand(25, 45)));
-    if (m_mut == Mutator::MeteorShower) m_meteorT = 22.f;
-    if (m_mut == Mutator::BulletHell) m_ufoT = 2.5f;
+    if (has(Mutator::MeteorShower)) m_meteorT = 22.f;
+    if (has(Mutator::BulletHell)) m_ufoT = 2.5f;
+}
+
+std::string Game::mutatorNames() const {
+    std::string out;
+    for (int i = 1; i < static_cast<int>(Mutator::COUNT); i++)
+        if (has(static_cast<Mutator>(i))) out += (out.empty() ? "" : " + ") + std::string(MUTATORS[i].name);
+    return out;
 }
 
 void Game::handleEvent(const sf::Event& ev) {
@@ -180,77 +209,135 @@ void Game::handleEvent(const sf::Event& ev) {
             if (c >= 'a' && c <= 'z') c = c - 'a' + 'A';
             if (((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) && m_initials.size() < 3) {
                 m_initials += static_cast<char>(c);
+                m_curLetter = static_cast<char>(c);
                 m_audio.play(Sfx::Select);
             }
         }
         return;
     }
-
-    const auto* kp = ev.getIf<sf::Event::KeyPressed>();
-    if (!kp) return;
-    using K = sf::Keyboard::Key;
-    K k = kp->code;
-    m_idleT = 0.f;
-
-    if (k == K::F2) { m_crt = !m_crt; return; }
-    if (k == K::M) { m_audio.toggleMute(); return; }
-    if (k == K::F11) {
-        m_fullscreen = !m_fullscreen;
-        if (m_fullscreen) m_window.create(sf::VideoMode::getDesktopMode(), GAME_TITLE, sf::State::Fullscreen);
-        else m_window.create(sf::VideoMode({static_cast<unsigned>(W), static_cast<unsigned>(H)}), GAME_TITLE);
-        m_window.setVerticalSyncEnabled(true);
-        m_window.setKeyRepeatEnabled(false);
-        updateLetterbox();
+    if (const auto* mm = ev.getIf<sf::Event::MouseMoved>()) { onMouse(mm->position, false); return; }
+    if (const auto* mb = ev.getIf<sf::Event::MouseButtonPressed>()) {
+        if (mb->button == sf::Mouse::Button::Left) onMouse(mb->position, true);
+        if (mb->button == sf::Mouse::Button::Right && m_state == State::Hangar && m_hangarTab == 1) onKey(sf::Keyboard::Key::Num2);
         return;
     }
+    if (const auto* mw = ev.getIf<sf::Event::MouseWheelScrolled>()) {
+        if (m_state == State::Hangar || m_state == State::Settings) onKey(mw->delta > 0 ? sf::Keyboard::Key::Up : sf::Keyboard::Key::Down);
+        return;
+    }
+    if (const auto* jb = ev.getIf<sf::Event::JoystickButtonPressed>()) { onPadButton(jb->joystickId, jb->button); return; }
+    if (const auto* jm = ev.getIf<sf::Event::JoystickMoved>()) { onPadMove(jm->joystickId); return; }
+    if (const auto* kp = ev.getIf<sf::Event::KeyPressed>()) onKey(kp->code);
+}
+
+void Game::onKey(sf::Keyboard::Key k) {
+    using K = sf::Keyboard::Key;
+    m_idleT = 0.f;
+
+    if (k == K::F2) { m_set.crt = !m_set.crt; saveSettings(); return; }
+    if (k == K::M) { m_audio.toggleMute(); return; }
+    if (k == K::F11) { m_set.fullscreen = !m_set.fullscreen; applySettings(true); saveSettings(); return; }
+
+    auto sel = [&](int& v, int n, int d) { v = (v + n + d) % n; m_audio.play(Sfx::Select, 45.f, 1.2f); };
+    bool up = k == K::Up || k == K::W, down = k == K::Down || k == K::S;
+    bool left = k == K::Left || k == K::A, right = k == K::Right || k == K::D;
+    bool ok = k == K::Enter || k == K::Space;
 
     switch (m_state) {
         case State::Title:
-            if (k == K::Up || k == K::W) { m_titleSel = (m_titleSel + 2) % 3; m_audio.play(Sfx::Select, 50.f); }
-            else if (k == K::Down || k == K::S) { m_titleSel = (m_titleSel + 1) % 3; m_audio.play(Sfx::Select, 50.f); }
-            else if (k == K::H) { m_state = State::Hangar; m_hangarSel = 0; m_audio.play(Sfx::Select); }
-            else if (k == K::Space || k == K::Enter) {
+            if (up) sel(m_titleSel, 7, -1);
+            else if (down) sel(m_titleSel, 7, 1);
+            else if ((left || right) && m_titleSel == 1) {
+                m_mode = static_cast<Mode>((static_cast<int>(m_mode) + (right ? 1 : 2)) % 3);
+                loadScores();
+                m_audio.play(Sfx::Select, 50.f);
+            } else if ((left || right || ok) && m_titleSel == 2) { m_nPlayers = 3 - m_nPlayers; m_audio.play(Sfx::Select, 50.f); }
+            else if (k == K::Space) { m_audio.play(Sfx::Select); newRun(false); }
+            else if (ok) {
                 m_audio.play(Sfx::Select);
-                if (k == K::Space || m_titleSel == 0) newRun(false);
-                else if (m_titleSel == 1) { m_state = State::Hangar; m_hangarSel = 0; }
-                else m_window.close();
-            } else if (k == K::Escape) m_window.close();
+                switch (m_titleSel) {
+                    case 0: newRun(false); break;
+                    case 1: m_mode = static_cast<Mode>((static_cast<int>(m_mode) + 1) % 3); loadScores(); break;
+                    case 3: m_state = State::Hangar; m_hangarSel = 0; break;
+                    case 4: m_state = State::Achievements; break;
+                    case 5: openSettings(State::Title); break;
+                    case 6: m_window.close(); break;
+                    default: break;
+                }
+            } else if (k == K::H) { m_state = State::Hangar; m_hangarSel = 0; }
+            else if (k == K::Escape) m_window.close();
             break;
         case State::Hangar:
             hangarKey(k);
             break;
-        case State::Playing:
-            if (m_demo && !m_opt.demo) {   // attract mode: any key returns to the title
-                toTitle();
-                break;
-            }
+        case State::Achievements:
+            if (up) m_achScroll = std::max(0, m_achScroll - 1);
+            else if (down) m_achScroll = std::min(static_cast<int>(Ach::COUNT) - 1, m_achScroll + 1);
+            else if (k == K::Escape || k == K::Backspace || ok) { m_state = State::Title; m_audio.play(Sfx::Select, 50.f); }
+            break;
+        case State::Settings:
+            settingsKey(k);
+            break;
+        case State::Playing: {
+            if (m_demo && !m_opt.demo) { toTitle(); break; }   // attract mode: any key returns to the title
             if (k == K::Escape || k == K::P) {
                 m_state = State::Paused;
+                m_pauseSel = 0;
                 m_audio.setLoop(Sfx::Laser, false);
                 m_audio.setLoop(Sfx::Ufo, false);
+                break;
             }
-            if (k == K::LShift || k == K::RShift) m_pDash = true;
-            if (k == K::X || k == K::B) m_pBomb = true;
-            if (k == K::C || k == K::LControl) m_pOd = true;
-            if (k == K::Down || k == K::S) m_pHyper = true;
+            bool solo = m_nPlayers == 1;
+            Edges& e1 = m_edges[0];
+            Edges& e2 = m_edges[solo ? 0 : 1];
+            if (k == K::LShift) e1.dash = true;
+            if (k == K::RShift) e2.dash = true;
+            if (solo) {
+                if (k == K::X || k == K::B || k == K::Q) e1.bomb = true;
+                if (k == K::C || k == K::LControl || k == K::E) e1.od = true;
+                if (k == K::Down || k == K::S) e1.hyper = true;
+            } else {
+                if (k == K::Q) e1.bomb = true;
+                if (k == K::E) e1.od = true;
+                if (k == K::S) e1.hyper = true;
+                if (k == K::Period || k == K::Numpad2) e2.bomb = true;
+                if (k == K::Comma || k == K::Numpad3) e2.od = true;
+                if (k == K::Down) e2.hyper = true;
+                if (k == K::Numpad1) e2.dash = true;
+            }
             break;
+        }
         case State::Paused:
-            if (k == K::Escape || k == K::P || k == K::Enter) m_state = State::Playing;
-            if (k == K::Q) { toTitle(); }
+            if (up) sel(m_pauseSel, 3, -1);
+            else if (down) sel(m_pauseSel, 3, 1);
+            else if (k == K::Escape || k == K::P) m_state = State::Playing;
+            else if (k == K::Q) toTitle();
+            else if (ok) {
+                if (m_pauseSel == 0) m_state = State::Playing;
+                else if (m_pauseSel == 1) openSettings(State::Paused);
+                else toTitle();
+            }
             break;
         case State::GameOver:
             if (m_entering) {
+                if (up) { m_curLetter = m_curLetter >= 'Z' ? 'A' : m_curLetter + 1; m_audio.play(Sfx::Select, 40.f); }
+                if (down) { m_curLetter = m_curLetter <= 'A' ? 'Z' : m_curLetter - 1; m_audio.play(Sfx::Select, 40.f); }
                 if (k == K::Backspace && !m_initials.empty()) m_initials.pop_back();
-                if (k == K::Enter && !m_initials.empty()) {
-                    m_scores.insert(m_scores.begin() + m_newRank, HighScore{m_initials, m_score, m_wave});
-                    if (m_scores.size() > 10) m_scores.resize(10);
-                    saveScores();
-                    m_entering = false;
-                    m_audio.play(Sfx::Life);
+                if (k == K::Enter) {
+                    if (m_initials.size() < 3) { m_initials += m_curLetter; m_audio.play(Sfx::Select); }
+                    else {
+                        m_scores.insert(m_scores.begin() + m_newRank, HighScore{m_initials, m_score, m_wave});
+                        if (m_scores.size() > 10) m_scores.resize(10);
+                        saveScores();
+                        m_entering = false;
+                        m_audio.play(Sfx::Life);
+                    }
                 }
             } else if (m_stateT > 0.8f) {
-                if (k == K::Y) { m_audio.play(Sfx::Select); newRun(false); }
-                if (k == K::N || k == K::Escape) { toTitle(); }
+                if (left || up) sel(m_goSel, 2, -1);
+                else if (right || down) sel(m_goSel, 2, 1);
+                else if (k == K::Y || (ok && m_goSel == 0)) { m_audio.play(Sfx::Select); newRun(false); }
+                else if (k == K::N || k == K::Escape || (ok && m_goSel == 1)) toTitle();
             }
             break;
     }
@@ -263,9 +350,13 @@ void Game::update(float dt) {
     m_flash = std::max(0.f, m_flash - dt * 2.5f);
     m_aberr = std::max(0.f, m_aberr - dt * 0.03f);
     m_shoutT = std::max(0.f, m_shoutT - dt);
+    if (!m_toasts.empty()) {
+        m_toastT += dt;
+        if (m_toastT > 3.f) { m_toasts.pop_front(); m_toastT = 0.f; }
+    }
 
     for (auto& s : m_stars) {
-        s.pos -= m_ship.vel * s.depth * 0.06f * dt + sf::Vector2f{6.f * s.depth * dt, 0.f};
+        s.pos -= m_ships[0].vel * s.depth * 0.06f * dt + sf::Vector2f{6.f * s.depth * dt, 0.f};
         wrap(s.pos, 0.f);
     }
 
@@ -278,8 +369,9 @@ void Game::update(float dt) {
 
     m_audio.setLoop(Sfx::Laser, false);
     if (m_state == State::Paused) return;
+    if (m_state == State::Settings && m_settingsBack == State::Paused) return;
 
-    // Title and game over: let the world keep drifting in the background.
+    // Menus and game over: let the world keep drifting in the background.
     m_audio.setLoop(Sfx::Ufo, false);
     for (auto& r : m_rocks) { r.pos += r.vel * dt; r.rot += r.spin * dt; wrap(r.pos, r.r); }
     for (auto& b : m_bullets) { b.pos += b.vel * dt; b.life -= dt; }
@@ -290,7 +382,7 @@ void Game::update(float dt) {
     m_hangarMsgT = std::max(0.f, m_hangarMsgT - dt);
     if (m_state == State::Title) {
         m_idleT += dt;
-        if (m_idleT > 14.f) { m_idleT = 0.f; newRun(true); }
+        if (m_idleT > 18.f) { m_idleT = 0.f; newRun(true); }
     }
     if (m_state == State::GameOver && m_demo && m_stateT > 4.f) {
         toTitle();
@@ -301,12 +393,13 @@ void Game::update(float dt) {
 void Game::updatePlaying(float dt) {
     float ts = 1.f;
     if (m_slowmo > 0.f) { m_slowmo -= dt; ts = 0.35f; }
-    if (m_mut == Mutator::SpeedDemon) ts *= 1.35f;
+    if (has(Mutator::SpeedDemon)) ts *= 1.35f;
     dt *= ts;
     float wdt = dt * (m_warpT > 0.f ? 0.3f : 1.f);
 
-    Input in = m_demo ? botInput() : readInput();
-    m_pDash = m_pBomb = m_pOd = m_pHyper = false;
+    Input ins[2];
+    for (int p = 0; p < m_nPlayers; p++) ins[p] = m_demo || m_opt.bot ? botInput(p) : readInput(p);
+    for (auto& e : m_edges) e = Edges{};
 
     // ---- wave phases
     m_phaseT += dt;
@@ -315,44 +408,60 @@ void Game::updatePlaying(float dt) {
         m_phase = Phase::Active;
     }
     if (m_phase == Phase::Active && !m_boss) {
-        bool rocksLeft = !m_rocks.empty() || !m_newRocks.empty() || m_meteorT > 0.f;
-        if (!rocksLeft && m_ship.alive) {
+        bool rocksLeft = (!m_rocks.empty() || !m_newRocks.empty() || m_meteorT > 0.f) && m_mode != Mode::BossRush;
+        if (!rocksLeft && anyAlive()) {
             m_phase = Phase::Clear;
             m_phaseT = 0.f;
             long bonus = 250L * m_wave;
             m_banner = "WAVE CLEAR!";
             m_subBanner = "BONUS +" + std::to_string(bonus);
-            if (!m_tookDamage) { bonus *= 3; m_subBanner = "FLAWLESS! BONUS +" + std::to_string(bonus); }
-            addScore(bonus, m_ship.pos, false);
+            if (!m_tookDamage) {
+                bonus *= 3;
+                m_subBanner = "FLAWLESS! BONUS +" + std::to_string(bonus);
+                if (!m_demo && ++m_stats.untouchable >= 5) unlock(Ach::Untouchable);
+            } else m_stats.untouchable = 0;
+            if (m_mode == Mode::BossRush) {   // resupply between bosses
+                spawnPickup({W / 2 - 60.f, H / 2});
+                spawnPickup({W / 2 + 60.f, H / 2});
+                if (m_wave % 2 == 0) spawnPickup({W / 2, H / 2 - 60.f}, PickKind::Life);
+            }
+            addScore(bonus, focusPos(), false);
             m_audio.play(Sfx::WaveClear);
             m_bullets.erase(std::remove_if(m_bullets.begin(), m_bullets.end(), [](const Bullet& b) { return b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk; }), m_bullets.end());
         }
     }
     if (m_phase == Phase::Clear && m_phaseT > 2.6f) startWave(m_wave + 1);
 
-    updateShip(dt, in);
+    for (int p = 0; p < m_nPlayers; p++) updateShip(p, dt, ins[p]);
     updateWorld(dt, wdt);
     collisions();
 
     // ---- timers
-    if (m_weaponT > 0.f && (m_weaponT -= dt) <= 0.f) { m_weapon = Weapon::Blaster; popup(m_ship.pos, "POWER DOWN", sf::Color(160, 160, 160), 12); }
+    if (m_weaponT > 0.f && (m_weaponT -= dt) <= 0.f) { m_weapon = Weapon::Blaster; popup(focusPos(), "POWER DOWN", sf::Color(160, 160, 160), 12); }
     m_shieldT = std::max(0.f, m_shieldT - dt);
     m_warpT = std::max(0.f, m_warpT - dt);
     m_megaT = std::max(0.f, m_megaT - dt);
     m_droneT = std::max(0.f, m_droneT - dt);
-    if (m_odT > 0.f && (m_odT -= dt) <= 0.f) { m_audio.setMusicPitch(1.f); m_ship.invuln = 1.f; }
+    if (m_odT > 0.f && (m_odT -= dt) <= 0.f) { m_audio.setMusicPitch(1.f); for (auto& sh : m_ships) sh.invuln = std::max(sh.invuln, 1.f); }
     if (m_comboT > 0.f && (m_comboT -= dt) <= 0.f) {
-        if (m_combo >= 10) popup(m_ship.pos + sf::Vector2f{0, -40}, "COMBO x" + std::to_string(m_combo) + " ENDED", sf::Color(255, 140, 0), 14, 1.4f);
+        if (m_combo >= 10) popup(focusPos() + sf::Vector2f{0, -40}, "COMBO x" + std::to_string(m_combo) + " ENDED", sf::Color(255, 140, 0), 14, 1.4f);
         m_combo = 0;
     }
 
     bool saucer = !m_ufos.empty() || (m_boss && m_boss->kind == BossKind::Saucerzilla && !m_boss->dying);
     m_audio.setLoop(Sfx::Ufo, saucer, m_warpT > 0.f ? 0.6f : 1.f);
-    m_audio.setLoop(Sfx::Laser, m_laserOn, m_odT > 0 ? 1.3f : 1.f);
+    m_audio.setLoop(Sfx::Laser, m_ships[0].laserOn || m_ships[1].laserOn, m_odT > 0 ? 1.3f : 1.f);
 
-    if (!m_ship.alive && m_ship.respawnT <= 0.f) {
-        if (m_lives > 0) respawnShip();
-        else {
+    int alive = 0;
+    for (int p = 0; p < m_nPlayers; p++) alive += m_ships[p].alive;
+    for (int p = 0; p < m_nPlayers; p++) {
+        Ship& sp = m_ships[p];
+        if (!sp.alive && sp.respawnT <= 0.f && m_lives > alive) { respawnShip(p); alive++; }
+    }
+    bool waiting = false;
+    for (int p = 0; p < m_nPlayers; p++) if (!m_ships[p].alive && m_ships[p].respawnT > 0.f) waiting = true;
+    if (alive == 0 && !waiting) {
+        {
             m_state = State::GameOver;
             m_stateT = 0.f;
             bankShards();
@@ -365,6 +474,8 @@ void Game::updatePlaying(float dt) {
             m_audio.music(Track::Main, 30.f);
             m_audio.setMusicPitch(1.f);
             m_initials.clear();
+            m_curLetter = 'A';
+            if (!m_demo && m_mode == Mode::Daily && m_score >= 10000) unlock(Ach::DailyGrind);
             m_entering = !m_demo && qualifies(m_score);
             if (m_entering) {
                 m_newRank = 0;
@@ -376,25 +487,55 @@ void Game::updatePlaying(float dt) {
 
 // ======================================================================= player
 
-Input Game::readInput() {
+// Solo: every key works. Co-op: player 1 = WASD side, player 2 = arrows side.
+// Gamepads: solo = any pad; co-op = pad 0 -> P1 and pad 1 -> P2 (a single pad goes to P2).
+Input Game::readInput(int p) {
     using K = sf::Keyboard::Key;
     auto down = [](K k) { return sf::Keyboard::isKeyPressed(k); };
     Input in;
-    in.left = down(K::Left) || down(K::A);
-    in.right = down(K::Right) || down(K::D);
-    in.thrust = down(K::Up) || down(K::W);
-    in.fire = down(K::Space) || down(K::Z);
-    in.dash = m_pDash;
-    in.bomb = m_pBomb;
-    in.overdrive = m_pOd;
-    in.hyper = m_pHyper;
+    bool solo = m_nPlayers == 1;
+    if (solo || p == 0) {
+        in.left |= down(K::A);
+        in.right |= down(K::D);
+        in.thrust |= down(K::W);
+        in.fire |= down(K::Space);
+    }
+    if (solo || p == 1) {
+        in.left |= down(K::Left);
+        in.right |= down(K::Right);
+        in.thrust |= down(K::Up);
+        in.fire |= solo ? down(K::Z) : (down(K::RControl) || down(K::Slash) || down(K::Numpad0));
+    }
+    for (unsigned j = 0; j < sf::Joystick::Count; j++) {
+        if (!sf::Joystick::isConnected(j) || padPlayer(j) != p) continue;
+        float x = sf::Joystick::getAxisPosition(j, sf::Joystick::Axis::X);
+        float y = sf::Joystick::getAxisPosition(j, sf::Joystick::Axis::Y);
+        float px = sf::Joystick::hasAxis(j, sf::Joystick::Axis::PovX) ? sf::Joystick::getAxisPosition(j, sf::Joystick::Axis::PovX) : 0.f;
+        float z = sf::Joystick::hasAxis(j, sf::Joystick::Axis::Z) ? sf::Joystick::getAxisPosition(j, sf::Joystick::Axis::Z) : 0.f;
+        in.left |= x < -35.f || px < -50.f;
+        in.right |= x > 35.f || px > 50.f;
+        in.thrust |= y < -50.f || std::abs(z) > 40.f || sf::Joystick::isButtonPressed(j, 5);
+        in.fire |= sf::Joystick::isButtonPressed(j, 0);
+    }
+    const Edges& e = m_edges[p];
+    in.dash = e.dash; in.bomb = e.bomb; in.overdrive = e.od; in.hyper = e.hyper;
     return in;
 }
 
+int Game::padPlayer(unsigned j) const {
+    if (m_nPlayers == 1) return 0;
+    int pads = 0;
+    for (unsigned k = 0; k < sf::Joystick::Count; k++) pads += sf::Joystick::isConnected(k);
+    if (pads <= 1) return 1;
+    int idx = 0;
+    for (unsigned k = 0; k < j; k++) idx += sf::Joystick::isConnected(k);
+    return idx == 0 ? 0 : 1;
+}
+
 // Autopilot used by attract mode and automated test runs. Not smart, but very enthusiastic.
-Input Game::botInput() {
+Input Game::botInput(int p) {
     Input in;
-    const Ship& s = m_ship;
+    const Ship& s = m_ships[p];
     if (!s.alive) return in;
     sf::Vector2f best; float bestD = 1e9f; bool found = false; int close = 0; bool danger = false;
     auto consider = [&](sf::Vector2f p, sf::Vector2f v, float r) {
@@ -432,15 +573,37 @@ Input Game::botInput() {
     return in;
 }
 
-bool Game::shipVulnerable() const {
-    return m_ship.alive && m_ship.invuln <= 0.f && m_ship.dashT <= 0.f && m_megaT <= 0.f && m_odT <= 0.f;
+bool Game::shipVulnerable(int p) const {
+    const Ship& s = m_ships[p];
+    return s.alive && s.invuln <= 0.f && s.dashT <= 0.f && m_megaT <= 0.f && m_odT <= 0.f;
 }
 
-float Game::shipRadius() const { return m_ship.r; }
+bool Game::anyAlive() const {
+    for (int p = 0; p < m_nPlayers; p++) if (m_ships[p].alive) return true;
+    return false;
+}
 
-void Game::updateShip(float dt, const Input& in) {
-    Ship& s = m_ship;
-    m_laserOn = false;
+sf::Vector2f Game::focusPos() const {
+    sf::Vector2f sum{0, 0};
+    int n = 0;
+    for (int p = 0; p < m_nPlayers; p++) if (m_ships[p].alive) { sum += m_ships[p].pos; n++; }
+    return n ? sum / static_cast<float>(n) : sf::Vector2f{W / 2, H / 2};
+}
+
+Ship& Game::nearestShip(sf::Vector2f from) {
+    Ship* best = &m_ships[0];
+    float bd = 1e18f;
+    for (int p = 0; p < m_nPlayers; p++) {
+        if (!m_ships[p].alive) continue;
+        float d = len2(wrapDelta(from, m_ships[p].pos));
+        if (d < bd) { bd = d; best = &m_ships[p]; }
+    }
+    return *best;
+}
+
+void Game::updateShip(int p, float dt, const Input& in) {
+    Ship& s = m_ships[p];
+    s.laserOn = false;
     if (!s.alive) {
         s.explodeR += 60.f * dt;
         s.respawnT -= dt;
@@ -462,7 +625,7 @@ void Game::updateShip(float dt, const Input& in) {
         s.vel += dir(s.angle) * THRUST * (1.f + 0.12f * up(Upg::Thrusters)) * dt;
         sf::Vector2f back = s.pos - dir(s.angle) * s.r * 0.95f + dir(s.angle + 90.f) * s.r * (chance(0.5f) ? 0.26f : -0.26f);
         for (int i = 0; i < 2; i++) {
-            sf::Color c = m_odT > 0.f ? hsv(m_time * 600 + i * 40, 1, 1) : (chance(0.5f) ? skinFlame(m_time + i) : sf::Color(255, 90, 30));
+            sf::Color c = m_odT > 0.f ? hsv(m_time * 600 + i * 40, 1, 1) : (chance(0.5f) ? skinFlame(m_time + i, p == 0 ? m_save.skin : m_save.skin2) : sf::Color(255, 90, 30));
             m_parts.push_back({back, s.vel - dir(s.angle + frand(-18, 18)) * frand(140, 260), 0.35f, 0.35f, frand(2, 4) * s.r / SHIP_RADIUS, 0.2f, 0, 0, c, PType::Glow});
         }
     }
@@ -497,50 +660,50 @@ void Game::updateShip(float dt, const Input& in) {
         m_audio.play(Sfx::Hyper);
     }
 
-    if (m_mut == Mutator::GravityWell) {
+    if (has(Mutator::GravityWell)) {
         sf::Vector2f d = sf::Vector2f{W / 2, H / 2} - s.pos;
         float l = std::max(len(d), 60.f);
         s.vel += norm(d) * (26000.f / l) * dt;
     }
 
     s.pos += s.vel * dt;
-    if (m_mut == Mutator::BounceHouse) bounce(s.pos, s.vel, s.r);
+    if (has(Mutator::BounceHouse)) bounce(s.pos, s.vel, s.r);
     else wrap(s.pos, s.r);
 
     // ---- weapons
     bool od = m_odT > 0.f;
     if (od) {
-        if (s.fireCd <= 0.f) { fire(); s.fireCd *= 1.f - 0.1f * up(Upg::Trigger); }
+        if (s.fireCd <= 0.f) { fire(p); s.fireCd *= 1.f - 0.1f * up(Upg::Trigger); }
     } else if (in.fire) {
         if (m_weapon == Weapon::Laser) {
-            m_laserOn = true;
+            s.laserOn = true;
             sf::Vector2f a = s.pos + dir(s.angle) * s.r * 1.35f, d = dir(s.angle);
             float length = 1500.f;
-            m_laserEnd = a + d * length;
+            s.laserEnd = a + d * length;
             float dps = 16.f;
             for (auto& r : m_rocks)
-                if (!r.dead && segDist(r.pos, a, m_laserEnd) < r.r) {
+                if (!r.dead && segDist(r.pos, a, s.laserEnd) < r.r) {
                     damageRock(r, dps * dt, a);
                     if (chance(0.3f)) sparks(r.pos - d * r.r * 0.5f, 2, sf::Color(255, 120, 120), 200, 0.3f);
                 }
-            for (auto& u : m_ufos) if (segDist(u.pos, a, m_laserEnd) < 24.f) damageUfo(u, dps * 0.5f * dt);
+            for (auto& u : m_ufos) if (segDist(u.pos, a, s.laserEnd) < 24.f) damageUfo(u, dps * 0.5f * dt);
             if (m_boss) {
                 Boss& b = *m_boss;
                 if (b.kind == BossKind::RockWorm) {
-                    for (auto& sg : b.segs) if (segDist(sg.pos, a, m_laserEnd) < sg.r) { sg.hp -= dps * 0.3f * dt; sg.flash = 0.05f; }
-                    if (segDist(b.pos, a, m_laserEnd) < b.r) damageBoss(dps * 0.6f * dt, b.pos);
-                } else if (segDist(b.pos, a, m_laserEnd) < b.r) damageBoss(dps * 0.6f * dt, b.pos);
+                    for (auto& sg : b.segs) if (segDist(sg.pos, a, s.laserEnd) < sg.r) { sg.hp -= dps * 0.3f * dt; sg.flash = 0.05f; }
+                    if (segDist(b.pos, a, s.laserEnd) < b.r) damageBoss(dps * 0.6f * dt, b.pos);
+                } else if (segDist(b.pos, a, s.laserEnd) < b.r) damageBoss(dps * 0.6f * dt, b.pos);
             }
             shake(0.01f);
             s.vel -= d * 40.f * dt;   // recoil
-        } else if (s.fireCd <= 0.f) { fire(); s.fireCd *= 1.f - 0.1f * up(Upg::Trigger); }
+        } else if (s.fireCd <= 0.f) { fire(p); s.fireCd *= 1.f - 0.1f * up(Upg::Trigger); }
     }
 
     // drones
     if (m_droneT > 0.f) {
-        m_droneFire -= dt;
-        if (m_droneFire <= 0.f) {
-            m_droneFire = 0.28f;
+        s.droneFire -= dt;
+        if (s.droneFire <= 0.f) {
+            s.droneFire = 0.28f;
             for (int k = 0; k < 2; k++) {
                 sf::Vector2f dp = s.pos + dir(m_time * 160.f + k * 180.f) * (s.r + 38.f);
                 if (auto t = nearestTarget(dp, 650.f))
@@ -549,8 +712,8 @@ void Game::updateShip(float dt, const Input& in) {
         }
     }
 
-    if (in.bomb && m_bombs > 0) useBomb();
-    if (in.overdrive && m_meter >= 1.f && !od) startOverdrive();
+    if (in.bomb && m_bombs > 0) useBomb(p);
+    if (in.overdrive && m_meter >= 1.f && !od) startOverdrive(p);
 }
 
 void Game::spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::Color col, float life, float r, float dmg, int pierce) {
@@ -559,8 +722,8 @@ void Game::spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::
     m_bullets.push_back(b);
 }
 
-void Game::fire() {
-    Ship& s = m_ship;
+void Game::fire(int p) {
+    Ship& s = m_ships[p];
     sf::Vector2f nose = s.pos + dir(s.angle) * s.r * 1.35f;
     sf::Vector2f inherit = s.vel * 0.5f;
     auto photon = [&](float ang, sf::Color c, float speed = 1.f, float r = 3.f) {
@@ -626,9 +789,9 @@ void Game::fire() {
     }
 }
 
-void Game::killShip() {
-    Ship& s = m_ship;
-    if (!shipVulnerable()) return;
+void Game::killShip(int p) {
+    Ship& s = m_ships[p];
+    if (!shipVulnerable(p)) return;
     if (m_shieldT > 0.f) {
         m_shieldT = 0.f;
         s.invuln = 1.2f;
@@ -649,8 +812,11 @@ void Game::killShip() {
     m_lives--;
     m_tookDamage = true;
     m_combo = 0; m_comboT = 0.f;
-    m_weapon = Weapon::Blaster; m_weaponT = 0.f;
-    m_droneT = m_warpT = 0.f;
+    m_stats.untouchable = 0;
+    if (!anyAlive()) {   // in co-op the team keeps its loadout while someone is still flying
+        m_weapon = Weapon::Blaster; m_weaponT = 0.f;
+        m_droneT = m_warpT = 0.f;
+    }
     explosion(s.pos, 50.f, sf::Color(255, 60, 40));
     sparks(s.pos, 80, sf::Color::White, 500, 0.9f);
     for (int i = 0; i < 3; i++)
@@ -663,19 +829,21 @@ void Game::killShip() {
     m_audio.play(Sfx::Hurt);
 }
 
-void Game::respawnShip() {
+void Game::respawnShip(int p) {
     Ship s;
     s.invuln = RESPAWN_INVULN;
-    m_ship = s;
+    s.active = true;
+    if (m_nPlayers == 2) s.pos = {W / 2 + (p == 0 ? -70.f : 70.f), H / 2};
+    m_ships[p] = s;
     if (up(Upg::AutoShield)) m_shieldT = std::max(m_shieldT, 20.f);
     m_parts.push_back({s.pos, {0, 0}, 0.5f, 0.5f, 90.f, 1, 0, 0, sf::Color::White, PType::Ring});
     m_audio.play(Sfx::Hyper, 60.f, 0.7f);
 }
 
-void Game::useBomb() {
+void Game::useBomb(int p) {
     m_bombs--;
     m_bombWave = 0.f;
-    m_bombPos = m_ship.pos;
+    m_bombPos = m_ships[p].pos;
     m_flash = 0.7f; m_flashCol = sf::Color::White;
     m_aberr = 0.03f;
     shake(1.f);
@@ -687,8 +855,9 @@ void Game::useBomb() {
     shout("KABOOM!", sf::Color(255, 120, 40));
 }
 
-void Game::startOverdrive() {
+void Game::startOverdrive(int p) {
     m_meter = 0.f;
+    if (!m_demo) { m_save.lifetimeOd++; if (m_save.lifetimeOd >= 10) unlock(Ach::Overdriven); }
     m_odT = OVERDRIVE_TIME;
     m_flash = 0.6f; m_flashCol = sf::Color(255, 230, 120);
     m_aberr = 0.025f;
@@ -697,13 +866,13 @@ void Game::startOverdrive() {
     m_audio.setMusicPitch(1.12f);
     shout("OVERDRIVE!!!", sf::Color(255, 230, 0));
     for (int i = 0; i < 4; i++)
-        m_parts.push_back({m_ship.pos, {0, 0}, 0.5f + i * 0.15f, 0.5f + i * 0.15f, 200.f + i * 120.f, 1, 0, 0, hsv(i * 90.f, 1, 1), PType::Ring});
+        m_parts.push_back({m_ships[p].pos, {0, 0}, 0.5f + i * 0.15f, 0.5f + i * 0.15f, 200.f + i * 120.f, 1, 0, 0, hsv(i * 90.f, 1, 1), PType::Ring});
 }
 
 // ======================================================================= world objects
 
 RockKind Game::randomRockKind() {
-    if (m_mut == Mutator::EverythingExplodes) return RockKind::Explosive;
+    if (has(Mutator::EverythingExplodes)) return RockKind::Explosive;
     float r = frand(0, 1);
     if (r < 0.05f) return RockKind::Gold;
     if (m_wave >= 2 && (r -= 0.05f) < 0.12f) return RockKind::Explosive;
@@ -752,6 +921,15 @@ void Game::killRock(Rock& rk, sf::Vector2f from, bool quiet) {
     if (rk.dead) return;
     rk.dead = true;
     m_kills++;
+    if (!m_demo) {
+        m_save.lifetimeKills++;
+        if (m_save.lifetimeKills >= 1) unlock(Ach::FirstContact);
+        if (m_save.lifetimeKills >= 1000) unlock(Ach::RockBottom);
+        auto& kt = m_stats.killTimes;
+        kt.push_back(m_time);
+        while (!kt.empty() && m_time - kt.front() > 1.f) kt.pop_front();
+        if (kt.size() >= 10) unlock(Ach::ChainReaction);
+    }
 
     long base = ROCK_SCORE[rk.size];
     if (rk.kind == RockKind::Gold) base = 250;
@@ -805,7 +983,7 @@ void Game::killRock(Rock& rk, sf::Vector2f from, bool quiet) {
             else if (rk.size > 1) for (int i = 0; i < 2; i++) child(rk.size - 1, RockKind::Normal, frand(70.f, 110.f) + (3 - rk.size) * 40.f);
     }
 
-    float drop = 0.035f * rk.size + (m_mut == Mutator::Pinata ? 0.55f : 0.f);
+    float drop = 0.035f * rk.size + (has(Mutator::Pinata) ? 0.55f : 0.f);
     if (rk.kind != RockKind::Gold && chance(drop)) spawnPickup(rk.pos);
 }
 
@@ -904,7 +1082,9 @@ void Game::blast(sf::Vector2f pos, float radius, bool hurtsShip, bool big) {
         if (!r.dead && len(r.pos - pos) < radius + r.r * 0.5f) killRock(r, pos, true);
     for (auto& u : m_ufos) if (len(u.pos - pos) < radius) damageUfo(u, 3.f);
     if (m_boss && len(m_boss->pos - pos) < radius + m_boss->r) damageBoss(5.f, pos);
-    if (hurtsShip && m_ship.alive && len(m_ship.pos - pos) < radius * 0.55f) killShip();
+    if (hurtsShip)
+        for (int p = 0; p < m_nPlayers; p++)
+            if (m_ships[p].alive && len(m_ships[p].pos - pos) < radius * 0.55f) killShip(p);
 }
 
 // ======================================================================= bosses
@@ -979,7 +1159,7 @@ void Game::updateBoss(float dt) {
     b.flash = std::max(0.f, b.flash - dt);
     b.mouth = std::max(0.f, b.mouth - dt * 1.5f);
     bool enraged = b.hp < b.maxHp * 0.5f;
-    Ship& s = m_ship;
+    Ship& s = nearestShip(b.pos);
     sf::Vector2f toShip = norm(s.pos - b.pos);
 
     if (b.dying) {
@@ -1008,6 +1188,7 @@ void Game::updateBoss(float dt) {
             m_audio.play(Sfx::ExplodeL);
             addScore(pts, b.pos, false);
             shout("BOSS OBLITERATED", sf::Color(255, 220, 0));
+            onBossKilled(b.kind);
             spawnPickup(b.pos, PickKind::Life);
             spawnShards(b.pos, 40, 2);
             for (int i = 0; i < 3; i++) spawnPickup(b.pos + randDir() * 40.f);
@@ -1107,7 +1288,8 @@ void Game::updateBoss(float dt) {
                 sf::Vector2f o = b.pos + sf::Vector2f{0, 30};
                 sf::Vector2f e = o + dir(b.beamAngle) * 1600.f;
                 for (auto& r : m_rocks) if (!r.dead && segDist(r.pos, o, e) < r.r + 20.f) killRock(r, o, true);
-                if (m_ship.alive && segDist(s.pos, o, e) < 22.f + s.r) killShip();
+                for (int p = 0; p < m_nPlayers; p++)
+                    if (m_ships[p].alive && segDist(m_ships[p].pos, o, e) < 22.f + m_ships[p].r) killShip(p);
             } else {
                 b.attackT -= dt;
                 if (b.attackT <= 0.f) {
@@ -1189,8 +1371,7 @@ void Game::updateBoss(float dt) {
 // ======================================================================= world update
 
 void Game::updateWorld(float dt, float wdt) {
-    Ship& s = m_ship;
-    bool bounceHouse = m_mut == Mutator::BounceHouse;
+    bool bounceHouse = has(Mutator::BounceHouse);
     sf::Vector2f centre{W / 2, H / 2};
 
     // ---- spawners
@@ -1198,7 +1379,7 @@ void Game::updateWorld(float dt, float wdt) {
         m_ufoT -= wdt;
         if (m_ufoT <= 0.f) {
             spawnUfo(m_wave >= 4 && chance(0.4f));
-            m_ufoT = (m_mut == Mutator::BulletHell ? frand(3.f, 5.f) : frand(16.f, 26.f)) * std::max(0.5f, 1.f - m_wave * 0.03f);
+            m_ufoT = (has(Mutator::BulletHell) ? frand(3.f, 5.f) : frand(16.f, 26.f)) * std::max(0.5f, 1.f - m_wave * 0.03f);
         }
         if (m_meteorT > 0.f) {
             m_meteorT -= wdt;
@@ -1212,6 +1393,7 @@ void Game::updateWorld(float dt, float wdt) {
         if (r.dead) continue;
         r.age += wdt;
         r.flash = std::max(0.f, r.flash - dt);
+        Ship& s = nearestShip(r.pos);
         if (r.kind == RockKind::Angry && s.alive) {
             r.vel += norm(wrapDelta(r.pos, s.pos)) * 70.f * wdt;
             float sp = len(r.vel);
@@ -1223,7 +1405,7 @@ void Game::updateWorld(float dt, float wdt) {
         }
         if (r.kind == RockKind::Explosive && chance(wdt * 6.f))
             m_parts.push_back({r.pos + randDir() * r.r * 0.8f, randDir() * 20.f, 0.6f, 0.6f, 2.5f, 1, 0, 0, sf::Color(255, 120, 40), PType::Glow});
-        if (m_mut == Mutator::GravityWell) {
+        if (has(Mutator::GravityWell)) {
             sf::Vector2f d = centre - r.pos;
             r.vel += norm(d) * (16000.f / std::max(len(d), 60.f)) * wdt;
             if (len(d) < 36.f) killRock(r, centre, true);
@@ -1266,13 +1448,14 @@ void Game::updateWorld(float dt, float wdt) {
         if (u.pos.y > H) u.pos.y -= H;
         if (u.pos.x < -80 || u.pos.x > W + 80) u.dead = true;
         u.fireT -= wdt;
+        Ship& s = nearestShip(u.pos);
         if (u.fireT <= 0.f && s.alive) {
-            u.fireT = (u.small ? 1.1f : 1.6f) * (m_mut == Mutator::BulletHell ? 0.6f : 1.f);
+            u.fireT = (u.small ? 1.1f : 1.6f) * (has(Mutator::BulletHell) ? 0.6f : 1.f);
             float ang = u.small ? angleOf(wrapDelta(u.pos, s.pos)) + frand(-6, 6) : frand(0, 360);
             spawnBullet(u.pos, dir(ang) * 300.f, BulletKind::Enemy, sf::Color(255, 80, 255), 2.4f, 4.f);
             m_audio.play(Sfx::EnemyShoot, 45.f);
         }
-        if (m_mut == Mutator::GravityWell) u.vel += norm(centre - u.pos) * 30.f * wdt;
+        if (has(Mutator::GravityWell)) u.vel += norm(centre - u.pos) * 30.f * wdt;
     }
 
     // ---- boss
@@ -1341,6 +1524,7 @@ void Game::updateWorld(float dt, float wdt) {
         p.life -= dt;
         if (p.life <= 0.f) p.dead = true;
         p.vel *= std::pow(0.5f, dt);
+        Ship& s = nearestShip(p.pos);
         if (s.alive) {
             sf::Vector2f d = wrapDelta(p.pos, s.pos);
             float l = len(d);
@@ -1358,6 +1542,7 @@ void Game::updateWorld(float dt, float wdt) {
         sh.life -= dt;
         if (sh.life <= 0.f) sh.dead = true;
         sh.vel *= std::pow(0.3f, dt);
+        Ship& s = nearestShip(sh.pos);
         if (s.alive) {
             sf::Vector2f d = wrapDelta(sh.pos, s.pos);
             float l = len(d);
@@ -1391,16 +1576,18 @@ void Game::updateWorld(float dt, float wdt) {
 }
 
 void Game::collisions() {
-    Ship& s = m_ship;
     bool ram = m_megaT > 0.f || m_odT > 0.f;
 
     for (auto& b : m_bullets) {
         if (b.dead) continue;
         bool enemy = b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk;
         if (enemy) {
-            if (s.alive && len2(b.pos - s.pos) < (s.r + b.r) * (s.r + b.r)) {
-                if (shipVulnerable() || m_shieldT > 0.f) killShip();
-                if (!s.invuln || ram) { b.dead = true; sparks(b.pos, 6, b.col, 200, 0.3f); }
+            for (int p = 0; p < m_nPlayers && !b.dead; p++) {
+                Ship& s = m_ships[p];
+                if (s.alive && len2(b.pos - s.pos) < (s.r + b.r) * (s.r + b.r)) {
+                    if (shipVulnerable(p) || (m_shieldT > 0.f && s.invuln <= 0.f)) killShip(p);
+                    if (s.invuln <= 0.f || ram) { b.dead = true; sparks(b.pos, 6, b.col, 200, 0.3f); }
+                }
             }
             continue;
         }
@@ -1451,6 +1638,11 @@ void Game::collisions() {
         }
     }
 
+    for (int p = 0; p < m_nPlayers; p++) collideShip(p, ram);
+}
+
+void Game::collideShip(int p, bool ram) {
+    Ship& s = m_ships[p];
     if (!s.alive) return;
 
     for (auto& r : m_rocks) {
@@ -1458,13 +1650,13 @@ void Game::collisions() {
         float rr = r.r * 0.88f + s.r;
         if (len2(r.pos - s.pos) < rr * rr) {
             if (ram) { killRock(r, s.pos); shake(0.15f); }
-            else killShip();
+            else killShip(p);
             if (!s.alive) return;
         }
     }
     for (auto& u : m_ufos) {
         if (u.dead) continue;
-        if (len(u.pos - s.pos) < s.r + 20.f) { if (ram) damageUfo(u, 99.f); else { damageUfo(u, 99.f); killShip(); } }
+        if (len(u.pos - s.pos) < s.r + 20.f) { if (ram) damageUfo(u, 99.f); else { damageUfo(u, 99.f); killShip(p); } }
         if (!s.alive) return;
     }
     if (m_boss && !m_boss->dying) {
@@ -1483,11 +1675,11 @@ void Game::collisions() {
                 damageBoss(25.f * DT, s.pos);
                 s.vel = norm(s.pos - b.pos) * 400.f;
                 shake(0.1f);
-            } else killShip();
+            } else killShip(p);
         }
     }
-    if (m_mut == Mutator::GravityWell && len(s.pos - sf::Vector2f{W / 2, H / 2}) < 34.f + s.r * 0.5f) {
-        if (!ram) killShip();
+    if (has(Mutator::GravityWell) && len(s.pos - sf::Vector2f{W / 2, H / 2}) < 34.f + s.r * 0.5f) {
+        if (!ram) killShip(p);
     }
 }
 
@@ -1501,9 +1693,10 @@ void Game::addScore(long base, sf::Vector2f at, bool comboKill) {
         if (m_combo % 5 == 0) m_audio.play(Sfx::Combo, 60.f, std::min(2.5f, 1.f + m_combo / 40.f));
     }
     int mult = std::min(16, 1 + m_combo / 5);
+    if (mult >= 16 && comboKill && !m_demo) unlock(Ach::ComboKing);
     float m = static_cast<float>(comboKill ? mult : 1);
     if (m_odT > 0.f) m *= 2.f;
-    if (m_mut == Mutator::Disco) m *= 1.5f;
+    if (has(Mutator::Disco)) m *= 1.5f;
     long pts = static_cast<long>(base * m);
     m_score += pts;
     sf::Color c = mult >= 8 ? hsv(m_time * 400, 0.8f, 1) : mult >= 4 ? sf::Color(255, 160, 40) : mult >= 2 ? sf::Color(255, 240, 120) : sf::Color(220, 220, 220);
@@ -1517,7 +1710,7 @@ void Game::addScore(long base, sf::Vector2f at, bool comboKill) {
         m_nextLife += EXTRA_LIFE_EVERY;
         m_lives++;
         m_audio.play(Sfx::Life);
-        popup(m_ship.pos + sf::Vector2f{0, -50}, "EXTRA LIFE!", sf::Color(120, 255, 80), 20, 1.6f);
+        popup(focusPos() + sf::Vector2f{0, -50}, "EXTRA LIFE!", sf::Color(120, 255, 80), 20, 1.6f);
     }
 }
 
@@ -1552,7 +1745,8 @@ void Game::sparks(sf::Vector2f pos, int n, sf::Color col, float speed, float lif
 }
 
 void Game::updateParticles(float dt) {
-    if (m_parts.size() > 9000) m_parts.erase(m_parts.begin(), m_parts.begin() + static_cast<long>(m_parts.size() - 9000));
+    const size_t cap = m_set.lowFx ? 2500 : 9000;
+    if (m_parts.size() > cap) m_parts.erase(m_parts.begin(), m_parts.begin() + static_cast<long>(m_parts.size() - cap));
     for (auto& p : m_parts) {
         p.pos += p.vel * dt;
         p.vel *= std::pow(p.drag, dt);
@@ -1566,16 +1760,16 @@ void Game::updateParticles(float dt) {
 
 void Game::loadScores() {
     m_scores.clear();
-    std::ifstream f(SCORE_FILE);
+    std::ifstream f(scoreFile());
     HighScore h;
     while (f >> h.name >> h.score >> h.wave) m_scores.push_back(h);
     std::sort(m_scores.begin(), m_scores.end(), [](auto& a, auto& b) { return a.score > b.score; });
-    if (m_scores.empty())   // seed the table so there's something to beat
+    if (m_scores.empty() && m_mode == Mode::Arcade)   // seed the table so there's something to beat
         m_scores = {{"NIC", 50000, 12}, {"CS2", 25000, 8}, {"UFO", 12000, 5}, {"ROK", 6000, 4}, {"PEW", 2500, 2}};
 }
 
 void Game::saveScores() {
-    std::ofstream f(SCORE_FILE);
+    std::ofstream f(scoreFile());
     for (auto& h : m_scores) f << h.name << ' ' << h.score << ' ' << h.wave << '\n';
 }
 
@@ -1602,32 +1796,9 @@ void Game::bankShards() {
     for (auto& sh : m_shards) m_runShards += sh.value;   // anything still floating gets swept up
     m_shards.clear();
     m_save.shards += m_runShards;
+    m_save.lifetimeShards += m_runShards;
+    if (m_save.lifetimeShards >= 5000) unlock(Ach::Hoarder);
     writeSave();
-}
-
-void Game::loadSave() {
-    m_save = SaveData{};
-    m_save.owned[0] = true;
-    std::ifstream f(SAVE_FILE);
-    std::string key;
-    while (f >> key) {
-        if (key == "shards") f >> m_save.shards;
-        else if (key == "skin") f >> m_save.skin;
-        else if (key == "up") { for (auto& u : m_save.up) f >> u; }
-        else if (key == "owned") { for (int i = 0; i < SKIN_COUNT; i++) { int o = 0; f >> o; m_save.owned[i] = o != 0; } }
-    }
-    for (size_t i = 0; i < m_save.up.size(); i++) m_save.up[i] = std::clamp(m_save.up[i], 0, UPGRADES[i].maxLevel);
-    m_save.owned[0] = true;
-    if (m_save.skin < 0 || m_save.skin >= SKIN_COUNT || !m_save.owned[m_save.skin]) m_save.skin = 0;
-}
-
-void Game::writeSave() {
-    std::ofstream f(SAVE_FILE);
-    f << "shards " << m_save.shards << "\nskin " << m_save.skin << "\nup";
-    for (int u : m_save.up) f << ' ' << u;
-    f << "\nowned";
-    for (bool o : m_save.owned) f << ' ' << (o ? 1 : 0);
-    f << '\n';
 }
 
 void Game::hangarKey(sf::Keyboard::Key k) {
@@ -1643,9 +1814,10 @@ void Game::hangarKey(sf::Keyboard::Key k) {
     }
     if (k == K::Up || k == K::W) { m_hangarSel = (m_hangarSel + count - 1) % count; m_audio.play(Sfx::Select, 40.f, 1.3f); }
     if (k == K::Down || k == K::S) { m_hangarSel = (m_hangarSel + 1) % count; m_audio.play(Sfx::Select, 40.f, 1.3f); }
-    if (k != K::Enter && k != K::Space) return;
+    if (k != K::Enter && k != K::Space && k != K::Num2) return;
 
     if (m_hangarTab == 0) {
+        if (k == K::Num2) return;
         const auto& info = UPGRADES[m_hangarSel];
         int& lvl = m_save.up[static_cast<size_t>(m_hangarSel)];
         if (lvl >= info.maxLevel) { msg("ALREADY MAXED"); m_audio.play(Sfx::Hit, 60.f, 0.6f); return; }
@@ -1657,17 +1829,26 @@ void Game::hangarKey(sf::Keyboard::Key k) {
         m_audio.play(Sfx::Life);
     } else {
         const auto& info = SKINS[m_hangarSel];
+        bool p2 = k == K::Num2;
+        int& slot = p2 ? m_save.skin2 : m_save.skin;
         if (m_save.owned[m_hangarSel]) {
-            m_save.skin = m_hangarSel;
-            msg("EQUIPPED " + std::string(info.name));
+            slot = m_hangarSel;
+            msg((p2 ? "PLAYER 2 EQUIPPED " : "EQUIPPED ") + std::string(info.name));
             m_audio.play(Sfx::Pickup);
+        } else if (info.cost < 0) {
+            std::string how = "LOCKED";
+            for (const auto& a : ACHIEVEMENTS) if (a.skin == m_hangarSel) how = "UNLOCK: " + std::string(a.desc);
+            msg(how);
+            m_audio.play(Sfx::Hit, 60.f, 0.6f);
+            return;
         } else if (m_save.shards < info.cost) {
             msg("NOT ENOUGH SHARDS");
             m_audio.play(Sfx::Hit, 60.f, 0.6f);
+            return;
         } else {
             m_save.shards -= info.cost;
             m_save.owned[m_hangarSel] = true;
-            m_save.skin = m_hangarSel;
+            slot = m_hangarSel;
             msg("UNLOCKED " + std::string(info.name) + "!");
             m_audio.play(Sfx::Life);
         }
@@ -1675,7 +1856,7 @@ void Game::hangarKey(sf::Keyboard::Key k) {
     writeSave();
 }
 
-sf::Color Game::skinFlame(float t) const {
-    const auto& sk = SKINS[m_save.skin];
+sf::Color Game::skinFlame(float t, int skin) const {
+    const auto& sk = SKINS[skin];
     return sk.rainbow ? hsv(t * 400.f, 0.8f, 1.f) : sk.flame;
 }

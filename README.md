@@ -45,26 +45,75 @@ assignment this game grew out of.*
 
 ## Controls
 
-| Key | Action |
-|-----|--------|
-| ← → / A D | Rotate |
-| ↑ / W | Thrust |
-| Space / Z (hold) | Fire |
-| Shift | Dash (you're invincible while dashing) |
-| X | Bomb: screen-clearing shockwave |
-| C | OVERDRIVE (when the meter is full) |
-| ↓ / S | Hyperspace |
-| P / Esc | Pause |
-| F2 | Toggle CRT filter |
-| F11 | Fullscreen |
-| M | Mute |
+Keyboard, mouse and gamepad all work. Every menu can be clicked with the mouse.
 
-On the title screen, use ↑/↓ and Enter to pick START, HANGAR or QUIT (Space always starts a run).
+**Solo**
+| Keyboard | Xbox-style gamepad | Action |
+|----------|--------------------|--------|
+| ← → / A D | Left stick / d-pad | Rotate |
+| ↑ / W | Stick up, RB or either trigger | Thrust |
+| Space / Z (hold) | A | Fire |
+| Shift | B | Dash (you're invincible while dashing) |
+| X | X | Bomb: screen-clearing shockwave |
+| C | Y | OVERDRIVE (when the meter is full) |
+| ↓ / S | LB | Hyperspace |
+| P / Esc | Start | Pause |
+| F2 / F11 / M | | CRT filter / fullscreen / mute |
+
+**Couch co-op (2 players, one screen)**: pick PLAYERS: 2 on the title screen.
+| | Player 1 | Player 2 |
+|---|---|---|
+| Fly | W A D | Arrow keys |
+| Fire | Space | Right Ctrl, / or Numpad 0 |
+| Dash | Left Shift | Right Shift or Numpad 1 |
+| Bomb | Q | . or Numpad 2 |
+| Overdrive | E | , or Numpad 3 |
+| Hyperspace | S | ↓ |
+
+With one gamepad plugged in, it controls Player 2 (Player 1 keeps the keyboard). With two
+pads, the first is Player 1 and the second is Player 2. In co-op you share lives (you get one
+extra), bombs, score and power-ups. If one of you dies, the other keeps going while you respawn.
+Each player can wear their own skin: in the Hangar, press 2, right-click or press Y on a pad to
+equip a skin for Player 2.
+
+On the title screen, use ↑/↓ and Enter (or the mouse, or a pad) to pick from START, MODE,
+PLAYERS, HANGAR, ACHIEVEMENTS, SETTINGS and QUIT. Space always starts a run.
 Leave it alone for a few seconds and an attract-mode demo plays itself.
 
 ---
 
 ## What's in it
+
+### Game modes
+| Mode | What it is |
+|------|------------|
+| Arcade | Endless waves, a boss every 5th wave. The original. |
+| Boss Rush | Nothing but bosses, back to back, getting stronger each round. You start with 2 extra lives and get resupplied between fights. Its own high score table. |
+| Daily Challenge | Two wave mutators stacked on every wave, and the combo changes every day (the title screen shows today's). Each day gets its own high score table. |
+
+### Achievements
+13 achievements. Some pay out shards, and most unlock a ship skin you can't buy:
+| Achievement | How | Reward |
+|---|---|---|
+| First Contact | Destroy your first rock | 25 shards |
+| Rock Bottom | Destroy 1,000 rocks (all runs) | 300 shards |
+| Combo King | Reach the x16 multiplier | Combo King skin |
+| Motherslayer | Defeat the Motherrock | Lil Motherrock skin |
+| Saucer Hunter | Defeat Saucerzilla | Stolen Saucer skin |
+| Worm Food | Defeat the Rockworm | Rockworm Jr skin |
+| Chain Reaction | Destroy 10 rocks in one second | Inferno skin |
+| Untouchable | Clear 5 waves in a row without a hit | Ghost skin |
+| Team Player | Reach wave 5 in co-op | Twin Star skin |
+| Boss Rusher | Beat 3 bosses in one Boss Rush | Gladiator skin |
+| Daily Grind | Score 10,000 in a Daily Challenge | 250 shards |
+| Overdriven | Trigger Overdrive 10 times | 150 shards |
+| Hoarder | Earn 5,000 shards in total | Diamond skin |
+
+### Settings
+Fullscreen or windowed, window size (720p up to 1440p), music and sound volume, CRT filter,
+bloom, screen shake (off / low / full), particles (high, or low for older PCs) and an FPS
+counter. Saved to `shatterbelt_settings.txt`. If the game stutters on your PC, turn bloom off
+and particles to low.
 
 ### Combos and scoring
 - Original scoring kept: large rock 10, medium 20, small 40.
@@ -72,7 +121,8 @@ Leave it alone for a few seconds and an attract-mode demo plays itself.
   multiplier, up to **x16**.
 - Combo milestones get shouted at you (ROCK AND ROLL!, STONE COLD!, GEOLOGICAL EVENT!...).
 - Wave clear bonus, tripled if you didn't get hit. Extra life every 30,000.
-- Top 10 high scores with 3-letter initials, saved to `shatterbelt_scores.txt`.
+- Top 10 high scores per mode with 3-letter initials (type them, or pick letters with
+  up/down on a pad), saved to `shatterbelt_scores.txt` and friends.
 
 ### OVERDRIVE
 Kills fill the meter. Press **C** when it's full: 8 seconds of invincibility, a 7-way
@@ -129,7 +179,8 @@ Shards are saved between runs (in `shatterbelt_save.txt`), and you spend them in
 
 **Ship skins** (cosmetic): Standard Issue, The Original (the CS 162 white circle with the red
 line, for old times' sake), Crimson Ace, Stealth, Neon Runner, Gold Plated, Prism (rainbow),
-Stolen Saucer, and Lil Motherrock (you're a rock with a face).
+plus 9 more that you can only unlock with achievements (see below), like Stolen Saucer, Lil
+Motherrock (you're a rock with a face), Ghost and Diamond.
 
 ### UFOs
 Big saucers spray bullets randomly. Small saucers aim. Both drop loot.
@@ -166,14 +217,16 @@ first time). Run `build/shatterbelt` (or `build\Release\shatterbelt.exe`).
 
 ### Same way as the original assignment (g++ with your own SFML 3)
 ```
-g++ -std=c++20 -O2 src/main.cpp src/game.cpp src/render.cpp src/audio.cpp -I "SFML/include" -L "SFML/lib" -lsfml-graphics -lsfml-window -lsfml-audio -lsfml-system -o shatterbelt
+g++ -std=c++20 -O2 src/main.cpp src/game.cpp src/render.cpp src/meta.cpp src/audio.cpp -I "SFML/include" -L "SFML/lib" -lsfml-graphics -lsfml-window -lsfml-audio -lsfml-system -o shatterbelt
 ```
 Keep the `assets` folder next to the executable. On Windows, copy the SFML `.dll` files next
 to the `.exe` too (including `sfml-audio-3.dll`, which the original didn't need).
 
 ### Testing flags
 `--wave N` starts on wave N (5, 10 and 15 are bosses), `--demo` starts an autopilot run,
-`--mutator N` forces a mutator (1 to 10), `--lives N`, `--hangar 0|1` opens the Hangar, `--mute`.
+`--mutator N` forces a mutator (1 to 10), `--lives N`, `--hangar 0|1` opens the Hangar, `--mute`,
+`--players 2` (co-op), `--mode 0|1|2` (arcade, boss rush, daily), `--bot` (a real run flown by
+the autopilot, so saves and achievements count), `--screen settings|achievements`.
 
 ---
 
@@ -183,11 +236,12 @@ src/
   constants.h   tuning values
   util.h        math, random, colors
   draw.h        batched shape drawing (circles, lines, glows, polygons)
-  tables.h      power-up / mutator / shout tables
+  tables.h      power-ups, mutators, upgrades, skins, achievements, modes
   audio.h/.cpp  synthesizer, sound effects, the two music tracks
   game.h        all game objects and the Game class
   game.cpp      game flow, ship, weapons, rocks, UFOs, bosses, scoring
   render.cpp    world, HUD, menus, bloom + CRT post-processing
+  meta.cpp      gamepad + mouse menus, modes, achievements, settings, save file
   main.cpp      command line + startup
 assets/
   PressStart2P-Regular.ttf  (OFL, see OFL.txt)
