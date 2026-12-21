@@ -1,7 +1,7 @@
 /*
  *   File: main.cpp
- *   ASTEROIDS: OVERDRIVE
- *   A remix of the CS162 Assignment 3.2 Asteroids clone, turned up to eleven.
+ *   SHATTERBELT
+ *   A remake of my CS 162 (Computer Science II) Assignment 3.2 rock-shooter, turned up to eleven.
  *
  *   Command line (all optional, mostly for testing):
  *     --demo            start straight into an autopilot run

@@ -1,8 +1,8 @@
-# ASTEROIDS: OVERDRIVE
+# SHATTERBELT
 
-![Asteroids: Overdrive gameplay](preview.gif)
+![Shatterbelt gameplay](preview.gif)
 
-This is the new version of the Asteroids game I made for **CS 162 (Computer Science II) at
+**Shatterbelt** is the new version of the Asteroids-style game I made for **CS 162 (Computer Science II) at
 Clackamas Community College**. The original was Assignment 3.2, a dynamic memory and classes
 project in C++ and SFML
 ([original code here](https://github.com/rphscullyni21/Computer-Science-II/tree/main/Asteroids)).
@@ -20,6 +20,10 @@ come out of the nose gun, flames come out of the two engine nozzles, and red/gre
 lights show which way you're turning.
 
 It's still C++ and SFML 3, like the original.
+
+*Shatterbelt is an independent fan project and isn't affiliated with or endorsed by Atari.
+"Asteroids" is a trademark of its owner and is used here only to describe the class
+assignment this game grew out of.*
 
 ---
 
@@ -51,7 +55,7 @@ Leave the title screen alone for a few seconds and an attract-mode demo plays it
   multiplier, up to **x16**.
 - Combo milestones get shouted at you (ROCK AND ROLL!, STONE COLD!, GEOLOGICAL EVENT!...).
 - Wave clear bonus, tripled if you didn't get hit. Extra life every 30,000.
-- Top 10 high scores with 3-letter initials, saved to `asteroids_overdrive_scores.txt`.
+- Top 10 high scores with 3-letter initials, saved to `shatterbelt_scores.txt`.
 
 ### OVERDRIVE
 Kills fill the meter. Press **C** when it's full: 8 seconds of invincibility, a 7-way
@@ -118,11 +122,11 @@ cmake -S . -B build
 cmake --build build --config Release
 ```
 If SFML 3 isn't installed, CMake downloads and builds it for you (takes a few minutes the
-first time). Run `build/asteroids_overdrive` (or `build\Release\asteroids_overdrive.exe`).
+first time). Run `build/shatterbelt` (or `build\Release\shatterbelt.exe`).
 
 ### Same way as the original assignment (g++ with your own SFML 3)
 ```
-g++ -std=c++20 -O2 src/main.cpp src/game.cpp src/render.cpp src/audio.cpp -I "SFML/include" -L "SFML/lib" -lsfml-graphics -lsfml-window -lsfml-audio -lsfml-system -o asteroids_overdrive
+g++ -std=c++20 -O2 src/main.cpp src/game.cpp src/render.cpp src/audio.cpp -I "SFML/include" -L "SFML/lib" -lsfml-graphics -lsfml-window -lsfml-audio -lsfml-system -o shatterbelt
 ```
 Keep the `assets` folder next to the executable. On Windows, copy the SFML `.dll` files next
 to the `.exe` too (including `sfml-audio-3.dll`, which the original didn't need).

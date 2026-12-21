@@ -1,6 +1,6 @@
 /*
  *   File: game.h
- *   Asteroids: OVERDRIVE - all game objects and the Game class.
+ *   SHATTERBELT - all game objects and the Game class.
  */
 #pragma once
 #include <SFML/Graphics.hpp>

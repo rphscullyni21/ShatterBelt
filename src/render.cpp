@@ -1,6 +1,6 @@
 /*
  *   File: render.cpp
- *   Asteroids: OVERDRIVE - all drawing: world, HUD, menus and the
+ *   SHATTERBELT - all drawing: world, HUD, menus and the
  *   bloom / chromatic aberration / CRT post-processing.
  */
 #include <cmath>
@@ -732,8 +732,8 @@ void Game::drawTitle() {
             text(std::string(1, s[i]), {x0 + i * w, yy}, size, c, 0.5f, size / 12.f);
         }
     };
-    wobble("ASTEROIDS", 150.f, 72, false, sf::Color::White);
-    wobble("OVERDRIVE", 240.f, 44, true, sf::Color::White);
+    wobble(GAME_TITLE, 150.f, 72, false, sf::Color::White);
+    wobble("BLAST EVERYTHING", 240.f, 36, true, sf::Color::White);
     float pulse = 128.f + std::sin(m_time * 3.f) * 127.f;
     text("PRESS ENTER TO START", {W / 2, 330.f}, 18, sf::Color(255, 140, 0, u8(pulse)), 0.5f, 2.f);
 
@@ -768,7 +768,7 @@ void Game::drawTitle() {
         }
     }
     text("F2 CRT FILTER   F11 FULLSCREEN   M MUTE   ESC QUIT", {W / 2, H - 44.f}, 8, sf::Color(150, 150, 170), 0.5f);
-    text("BASED ON NICK CULLY'S CS162 ASTEROIDS", {W / 2, H - 24.f}, 8, sf::Color(110, 110, 130), 0.5f);
+    text("A REMAKE OF NICK CULLY'S CS 162 PROJECT", {W / 2, H - 24.f}, 8, sf::Color(110, 110, 130), 0.5f);
 }
 
 // ======================================================================= game over

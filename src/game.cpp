@@ -1,6 +1,6 @@
 /*
  *   File: game.cpp
- *   Asteroids: OVERDRIVE - game flow, player, enemies, bosses, scoring.
+ *   SHATTERBELT - game flow, player, enemies, bosses, scoring.
  *   Drawing lives in render.cpp.
  */
 #include "game.h"
@@ -17,7 +17,7 @@ using namespace util;
 // ======================================================================= setup
 
 Game::Game(const Options& opt) : m_opt(opt) {
-    m_window.create(sf::VideoMode({static_cast<unsigned>(W), static_cast<unsigned>(H)}), "ASTEROIDS: OVERDRIVE");
+    m_window.create(sf::VideoMode({static_cast<unsigned>(W), static_cast<unsigned>(H)}), GAME_TITLE);
     m_window.setVerticalSyncEnabled(true);
     m_window.setFramerateLimit(m_opt.shotDir.empty() ? 144 : 0);
     m_window.setKeyRepeatEnabled(false);
@@ -190,8 +190,8 @@ void Game::handleEvent(const sf::Event& ev) {
     if (k == K::M) { m_audio.toggleMute(); return; }
     if (k == K::F11) {
         m_fullscreen = !m_fullscreen;
-        if (m_fullscreen) m_window.create(sf::VideoMode::getDesktopMode(), "ASTEROIDS: OVERDRIVE", sf::State::Fullscreen);
-        else m_window.create(sf::VideoMode({static_cast<unsigned>(W), static_cast<unsigned>(H)}), "ASTEROIDS: OVERDRIVE");
+        if (m_fullscreen) m_window.create(sf::VideoMode::getDesktopMode(), GAME_TITLE, sf::State::Fullscreen);
+        else m_window.create(sf::VideoMode({static_cast<unsigned>(W), static_cast<unsigned>(H)}), GAME_TITLE);
         m_window.setVerticalSyncEnabled(true);
         m_window.setKeyRepeatEnabled(false);
         updateLetterbox();
@@ -1517,7 +1517,7 @@ void Game::updateParticles(float dt) {
 
 void Game::loadScores() {
     m_scores.clear();
-    std::ifstream f("asteroids_overdrive_scores.txt");
+    std::ifstream f(SCORE_FILE);
     HighScore h;
     while (f >> h.name >> h.score >> h.wave) m_scores.push_back(h);
     std::sort(m_scores.begin(), m_scores.end(), [](auto& a, auto& b) { return a.score > b.score; });
@@ -1526,7 +1526,7 @@ void Game::loadScores() {
 }
 
 void Game::saveScores() {
-    std::ofstream f("asteroids_overdrive_scores.txt");
+    std::ofstream f(SCORE_FILE);
     for (auto& h : m_scores) f << h.name << ' ' << h.score << ' ' << h.wave << '\n';
 }
 

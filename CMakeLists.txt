@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(AsteroidsOverdrive LANGUAGES CXX)
+project(Shatterbelt LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,20 +22,20 @@ if(NOT SFML_FOUND)
     FetchContent_MakeAvailable(SFML)
 endif()
 
-add_executable(asteroids_overdrive
+add_executable(shatterbelt
     src/main.cpp src/game.cpp src/render.cpp src/audio.cpp)
-target_link_libraries(asteroids_overdrive PRIVATE SFML::Graphics SFML::Audio)
+target_link_libraries(shatterbelt PRIVATE SFML::Graphics SFML::Audio)
 if(MSVC)
-    target_compile_options(asteroids_overdrive PRIVATE /W3)
+    target_compile_options(shatterbelt PRIVATE /W3)
 else()
-    target_compile_options(asteroids_overdrive PRIVATE -Wall -Wextra)
+    target_compile_options(shatterbelt PRIVATE -Wall -Wextra)
 endif()
 if(WIN32)
     # No console window behind the game on Windows
-    set_property(TARGET asteroids_overdrive PROPERTY WIN32_EXECUTABLE TRUE)
-    target_link_libraries(asteroids_overdrive PRIVATE SFML::Main)
+    set_property(TARGET shatterbelt PROPERTY WIN32_EXECUTABLE TRUE)
+    target_link_libraries(shatterbelt PRIVATE SFML::Main)
 endif()
 
 # Put the font next to the executable
-add_custom_command(TARGET asteroids_overdrive POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:asteroids_overdrive>/assets)
+add_custom_command(TARGET shatterbelt POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:shatterbelt>/assets)
