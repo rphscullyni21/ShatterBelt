@@ -6,7 +6,7 @@
 Clackamas Community College**. The original was Assignment 3.2, a dynamic memory and classes
 project in C++ and SFML
 ([original code here](https://github.com/rphscullyni21/Computer-Science-II/tree/main/Asteroids)).
-After the class I rebuilt it into a full arcade game.
+After the class, I worked with Claude (Anthropic's AI) to turn it into a full arcade game.
 
 It's the same game at heart. The grey rocks, the yellow photon
 torpedoes, the red explosion circle, the 10/20/40 scoring and the `Game Over!` screen with the
@@ -20,6 +20,22 @@ come out of the nose gun, flames come out of the two engine nozzles, and red/gre
 lights show which way you're turning.
 
 It's still C++ and SFML 3, like the original.
+
+## How this was made (please read)
+
+I want to be upfront about this: **I did not write most of this game by myself, and I'm not
+pretending I did.** Shatterbelt is a collaboration between me and Claude, an AI from Anthropic.
+I wrote the original Asteroids project for CS 162 on my own
+([that code is here](https://github.com/rphscullyni21/Computer-Science-II/tree/main/Asteroids)).
+Nearly all of the new code in this repo was written by Claude, with me directing it: what to
+keep from the original, what to add, the ship redesign, the rename, and what it should feel like.
+
+The point of this project was an experiment. I wanted to see how far I could close the gap
+between what my class project was and what it *could* be by working with an AI, since there's no
+rule saying I can't. I'm not a game developer and I'm not trying to become one. This isn't a
+portfolio piece claiming to show my own game dev skills. If you want to see what I can write on
+my own, look at the original assignment. If you want to see what that same idea turned into
+with an AI collaborator, that's this repo.
 
 *Shatterbelt is an independent fan project and isn't affiliated with or endorsed by Atari.
 "Asteroids" is a trademark of its owner and is used here only to describe the class
