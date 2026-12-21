@@ -5,6 +5,7 @@
  */
 #include <bit>
 #include <cmath>
+#include <cstring>
 #include "game.h"
 #include "tables.h"
 #include "util.h"
@@ -79,6 +80,7 @@ void Game::updateLetterbox() {
 
 void Game::text(const std::string& s, sf::Vector2f pos, unsigned size, sf::Color col, float align, float outline) {
     sf::Text t(m_font, s, size);
+    t.setLineSpacing(1.6f);   // the pixel font packs lines too tightly by default
     t.setFillColor(col);
     if (outline > 0.f) {
         t.setOutlineThickness(outline);
@@ -204,6 +206,13 @@ void Game::render() {
     sf::View v(sf::FloatRect({0.f, 0.f}, {W, H}));
     v.move(m_shakeOff);
     v.setRotation(sf::degrees(frand(-1.f, 1.f) * sh * 2.5f));
+    if (m_boss && m_phase == Phase::BossIntro && (m_state == State::Playing || m_state == State::Paused)) {   // cutscene camera
+        float e = cutsceneEnv();
+        e = e * e * (3.f - 2.f * e);
+        sf::Vector2f target{std::clamp(m_boss->pos.x, W * 0.35f, W * 0.65f), std::clamp(m_boss->pos.y, H * 0.3f, H * 0.7f)};
+        v.setCenter(v.getCenter() + (target - sf::Vector2f{W / 2, H / 2}) * e);
+        v.zoom(1.f - 0.3f * e);
+    }
     sf::Color bgc(5, 6, 14);
     if (has(Mutator::Disco) && m_state == State::Playing) bgc = hsv(m_time * 50.f, 0.7f, 0.1f);
     if (m_odT > 0.f) bgc = hsv(m_time * 200.f, 0.8f, 0.07f);
@@ -228,6 +237,7 @@ void Game::render() {
         case State::GameOver: drawGameOver(); break;
         case State::Hangar: drawHangar(); break;
         case State::Achievements: drawAchievements(); break;
+        case State::LevelUp: drawHud(); drawLevelUp(); break;
         case State::Settings: drawSettings(); break;
     }
     drawToast();
@@ -282,7 +292,7 @@ void Game::render() {
 // ======================================================================= world
 
 void Game::drawWorld() {
-    bool playing = m_state == State::Playing || m_state == State::Paused || (m_state == State::Settings && m_settingsBack == State::Paused);
+    bool playing = m_state == State::Playing || m_state == State::Paused || m_state == State::LevelUp || (m_state == State::Settings && m_settingsBack == State::Paused);
     bool disco = has(Mutator::Disco) && playing;
     sf::Vector2f camVel = m_ships[0].vel;
 
@@ -685,7 +695,8 @@ void Game::drawHud() {
     int mult = std::min(16, 1 + m_combo / 5);
     if (m_combo >= 2) {
         gfx::rect(m_top, {W - 204.f, 140.f}, {180.f, 6.f}, sf::Color(40, 40, 50));
-        gfx::rect(m_top, {W - 24.f - 180.f * m_comboT / COMBO_WINDOW, 140.f}, {180.f * m_comboT / COMBO_WINDOW, 6.f}, hsv(m_time * 300.f, 0.8f, 1.f));
+        float ck = std::min(1.f, m_comboT / COMBO_WINDOW);
+        gfx::rect(m_top, {W - 24.f - 180.f * ck, 140.f}, {180.f * ck, 6.f}, hsv(m_time * 300.f, 0.8f, 1.f));
     }
     // boss bar
     if (m_boss) {
@@ -699,7 +710,7 @@ void Game::drawHud() {
         gfx::rect(m_top, {W / 2 - 300.f, 48.f}, {600.f * k * shown, 12.f}, bc);
     }
     // boss warning stripes
-    if (m_phase == Phase::BossIntro && m_phaseT < 3.6f) {
+    if (false) {
         float off = std::fmod(m_time * 120.f, 60.f);
         for (float y : {H * 0.5f - 110.f, H * 0.5f + 80.f})
             for (int i = -2; i < 26; i++) {
@@ -774,15 +785,15 @@ void Game::drawHud() {
         float a = std::min(1.f, (9.f - m_stateT)) * 200.f;
         const char* hint = m_nPlayers == 2
             ? "P1: WASD FLY  SPACE FIRE  LSHIFT DASH  Q BOMB  E OVERDRIVE\nP2: ARROWS FLY  RCTRL FIRE  RSHIFT DASH  . BOMB  , OVERDRIVE"
-            : pilotLevel() >= WORMHOLE_LEVEL ? "ARROWS/WASD MOVE   SPACE FIRE   SHIFT DASH\nX BOMB   C OVERDRIVE   S/DOWN WORMHOLE"
+            : m_save.wormhole >= 1 ? "ARROWS/WASD MOVE   SPACE FIRE   SHIFT DASH\nX BOMB   C OVERDRIVE   S/DOWN WORMHOLE"
             : "ARROWS/WASD MOVE   SPACE FIRE   SHIFT DASH\nX BOMB   C OVERDRIVE   S/DOWN HYPERSPACE";
         text(hint, {W - 24.f, H - 40.f}, 8, sf::Color(200, 200, 220, u8(a)), 1.f, 2.f);
     }
     if (m_demo && std::fmod(m_time, 1.f) < 0.6f) text("DEMO - PRESS ANY KEY", {W / 2, 96.f}, 14, sf::Color(255, 140, 0), 0.5f, 2.f);
 
     // banners
-    float dur = m_phase == Phase::BossIntro ? 3.6f : m_phase == Phase::Clear ? 2.6f : 2.4f;
-    if (m_phase != Phase::Active && m_phaseT < dur) {
+    float dur = m_phase == Phase::Clear ? 2.6f : 2.4f;
+    if (m_phase != Phase::Active && m_phase != Phase::BossIntro && m_phaseT < dur) {
         float in = std::min(1.f, m_phaseT * 4.f), out = std::min(1.f, (dur - m_phaseT) * 3.f);
         float a = 255.f * std::min(in, out);
         unsigned size = static_cast<unsigned>(48 + (1.f - in) * 40);
@@ -808,6 +819,66 @@ void Game::drawHud() {
         float a = std::min(1.f, m_shoutT * 3.f) * 255.f;
         text(m_shout, {W / 2, H * 0.26f}, size, util::alpha(hsv(m_time * 500.f, 0.6f, 1.f), a), 0.5f, 4.f);
     }
+    if (m_phase == Phase::BossIntro && m_boss && m_phaseT < BOSS_INTRO_TIME) drawBossCutscene();
+}
+
+// ======================================================================= boss cutscene
+// A ~5 second in-engine "cinematic" every time a boss arrives: letterbox bars, a warning
+// sweep, the camera pushing in on the boss as it enters, and a name card that slams in.
+
+float Game::cutsceneEnv() const {
+    float t = m_phaseT;
+    return std::clamp(std::min((t - 0.2f) / 0.8f, (BOSS_INTRO_TIME - 0.3f - t) / 0.6f), 0.f, 1.f);
+}
+
+void Game::drawBossCutscene() {
+    const float T = BOSS_INTRO_TIME, t = m_phaseT;
+    const Boss& b = *m_boss;
+    const BossCard& card = BOSS_CARDS[static_cast<int>(b.kind)];
+    auto ease = [](float x) { x = std::clamp(x, 0.f, 1.f); return 1.f - std::pow(1.f - x, 3.f); };
+
+    // letterbox bars
+    float bars = std::min(ease(t / 0.4f), ease((T - t) / 0.45f));
+    float barH = 84.f * bars;
+    // red alarm wash and hazard stripes for the first second or so
+    float alarm = std::clamp(1.4f - t, 0.f, 1.f);
+    if (alarm > 0.f) {
+        gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(255, 0, 0, u8(alarm * (40 + 30 * std::sin(m_time * 14.f)))));
+        float off = std::fmod(m_time * 300.f, 60.f);
+        for (float y : {H * 0.5f - 120.f, H * 0.5f + 90.f})
+            for (int i = -2; i < 26; i++) {
+                float x = i * 60.f + (y < H / 2 ? off : -off);
+                gfx::quad(m_top, {x, y}, {x + 30, y}, {x + 50, y + 30}, {x + 20, y + 30}, sf::Color(255, 200, 0, u8(210 * alarm)));
+            }
+    }
+    gfx::rect(m_top, {0, 0}, {W, barH}, sf::Color::Black);
+    gfx::rect(m_top, {0, H - barH}, {W, barH}, sf::Color::Black);
+
+    // name card: slides in from the left at 1.3 s, leaves to the right near the end
+    float in = ease((t - 1.3f) / 0.35f), out = ease((t - (T - 0.8f)) / 0.5f);
+    float cx = -760.f + 840.f * in + 1500.f * out;
+    float cy = H - 250.f;
+    if (t > 1.3f) {
+        gfx::rect(m_top, {cx - 20.f, cy - 4.f}, {760.f, 128.f}, util::alpha(card.col, 60));
+        gfx::rect(m_top, {cx - 20.f, cy - 4.f}, {10.f, 128.f}, card.col);
+        gfx::rect(m_top, {cx - 20.f, cy + 124.f}, {760.f * std::clamp((t - 1.5f) / 0.6f, 0.f, 1.f), 3.f}, card.col);
+    }
+    m_scene.draw(m_top);
+    m_top.clear();
+
+    if (alarm > 0.f && std::fmod(m_time, 0.3f) < 0.2f)
+        text("WARNING", {W / 2, H / 2 - 16.f}, 64, util::alpha(sf::Color(255, 40, 40), 255 * alarm), 0.5f, 5.f);
+    if (t > 1.3f) {
+        int num = m_mode == Mode::BossRush ? m_wave : std::max(1, m_wave / 5);
+        text("BOSS " + std::to_string(num) + (b.maxHp > 0 && num > 3 ? "  -  ENRAGED REMATCH" : ""), {cx + 8.f, cy + 14.f}, 10, util::alpha(card.col, 255), 0.f, 2.f);
+        float jitter = t < 1.6f ? frand(-4.f, 4.f) : 0.f;
+        text(b.name, {cx + 6.f + jitter, cy + 54.f}, 40, sf::Color::White, 0.f, 4.f);
+        size_t n = static_cast<size_t>(std::max(0.f, (t - 1.8f) * 30.f));   // typewriter tagline
+        std::string tag = std::string(card.tagline).substr(0, std::min(n, std::strlen(card.tagline)));
+        text(tag, {cx + 8.f, cy + 100.f}, 12, sf::Color(230, 230, 240), 0.f, 2.f);
+    }
+    if (bars > 0.5f && t > 0.6f)
+        text("ENTER TO SKIP", {W - 24.f, H - barH / 2.f}, 8, sf::Color(130, 130, 150), 1.f);
 }
 
 // ======================================================================= title
@@ -884,7 +955,7 @@ void Game::drawTitle() {
             "SHIFT ............... DASH       PAD: B",
             "X ................... BOMB       PAD: X",
             "C ................... OVERDRIVE  PAD: Y",
-            pilotLevel() >= WORMHOLE_LEVEL ? "S / DOWN ............ WORMHOLE   PAD: LB" : "S / DOWN ............ HYPERSPACE PAD: LB",
+            m_save.wormhole >= 1 ? "S / DOWN ............ WORMHOLE   PAD: LB" : "S / DOWN ............ HYPERSPACE PAD: LB",
             "CO-OP: P1 = WASD SIDE, P2 = ARROWS OR A PAD",
             "CHAIN KILLS FOR COMBO MULTIPLIERS UP TO x16",
         };

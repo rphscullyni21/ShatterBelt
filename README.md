@@ -56,7 +56,7 @@ Keyboard, mouse and gamepad all work. Every menu can be clicked with the mouse.
 | Shift | B | Dash (you're invincible while dashing) |
 | X | X | Bomb: screen-clearing shockwave |
 | C | Y | OVERDRIVE (when the meter is full) |
-| ↓ / S | LB | Hyperspace (becomes the Wormhole at pilot level 10) |
+| ↓ / S | LB | Hyperspace (or the Wormhole once you buy it) |
 | P / Esc | Start | Pause |
 | F2 / F11 / M | | CRT filter / fullscreen / mute |
 
@@ -109,16 +109,43 @@ Leave it alone for a few seconds and an attract-mode demo plays itself.
 | Overdriven | Trigger Overdrive 10 times | 150 shards |
 | Hoarder | Earn 5,000 shards in total | Diamond skin |
 
-### Pilot levels and the Wormhole Drive
-Every point you score also counts as XP, and XP carries over between runs. Your pilot level and
-progress bar sit in the top-left of the title screen, and the game over screen tells you when you
-level up.
-- **Level 10, Wormhole Drive:** the hyperspace button stops being a random teleport. Instead it
-  tears a wormhole open and drops you 380 pixels straight ahead of your nose (wrapping around the
-  screen), with swirling portals at both ends, a "WORMHOLE!" callout and its own sound. Coming out
-  of the exit sends a blast that shatters small rocks, cracks big ones, hurts saucers and bosses
-  and wipes out enemy bullets. You're invincible for a moment after you come out. 4 second recharge.
-- **Level 20, Wormhole Drive Mk II:** a bigger exit blast that hits harder, and a 2.5 second recharge.
+### Pilot levels and level-up perks
+Every point you score is also XP, and XP carries over between runs. Your pilot level and XP bar
+are in the top-left of the title screen. When you level up **mid-run, the game pauses** and
+offers three perks. Buy one with shards, or skip and keep your shards for the Hangar. Cheap
+perks or expensive ones, or nothing at all: it's your call.
+
+| Tier | Perk | Effect | Cost |
+|---|---|---|---|
+| Ammo (this run) | Heavy Rounds | bullets hit 25% harder | 35 |
+| | Overclock | fire 15% faster | 35 |
+| | Bomb Hoarder | +1 bomb now, bombs drop more often | 45 |
+| | Long Fuse | power-ups last 30% longer | 40 |
+| | Combo Fuse | +0.6 s on the combo timer | 40 |
+| Ship (this run) | Afterburners | +20% thrust and top speed | 140 |
+| | Quick Dash | dash recharges 40% faster | 130 |
+| | Wave Shield | free shield at the start of every wave | 180 |
+| | Extra Life | +1 life right now | 200 |
+| Special (forever) | Wormhole Drive | offered from pilot level 10 (see below) | 1200 |
+| | Wormhole Mk II | offered from pilot level 20 once you own the Drive | 2500 |
+
+Run perks stack if you're offered the same one again. Shards you've picked up this run are
+spent first, then your bank.
+
+**Wormhole Drive:** the hyperspace button stops being a random teleport. It tears a wormhole
+open and drops you 380 pixels straight ahead of your nose (wrapping around the screen), with
+swirling portals at both ends, a "WORMHOLE!" callout and its own sound. Coming out of the exit
+sends a blast that shatters small rocks, cracks big ones, hurts saucers and bosses and wipes out
+enemy bullets. You're invincible for a moment after you come out. 4 second recharge.
+**Mk II** makes the blast bigger and harder and the recharge 2.5 seconds.
+
+### Boss cutscenes
+Every boss gets a short in-engine cutscene when it arrives: letterbox bars, a warning sweep, the
+camera pushing in on the boss as it enters, and a name card with its own tagline. Press Enter
+(or View/Back on a pad) to skip it.
+
+### Pause menu
+Esc, P or Start pauses at any time: Resume, Settings or Quit to Title.
 
 ### Settings
 Fullscreen or windowed, window size (720p up to 1440p), music and sound volume, CRT filter,
@@ -236,7 +263,7 @@ to the `.exe` too (including `sfml-audio-3.dll`, which the original didn't need)
 ### Testing flags
 `--wave N` starts on wave N (5, 10 and 15 are bosses), `--demo` starts an autopilot run,
 `--mutator N` forces a mutator (1 to 10), `--lives N`, `--hangar 0|1` opens the Hangar, `--mute`,
-`--players 2` (co-op), `--level N` (pretend you're pilot level N), `--mode 0|1|2` (arcade, boss rush, daily), `--bot` (a real run flown by
+`--players 2` (co-op), `--level N` (start at pilot level N), `--mode 0|1|2` (arcade, boss rush, daily), `--bot` (a real run flown by
 the autopilot, so saves and achievements count), `--screen settings|achievements`.
 
 ---

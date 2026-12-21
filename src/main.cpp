@@ -11,7 +11,7 @@
  *     --shots DIR       save a screenshot every --shot-every seconds (default 2)
  *     --players N       1 or 2 (couch co-op)
  *     --mode N          0 arcade, 1 boss rush, 2 daily challenge
- *     --level N         pretend you are pilot level N (test the wormhole)
+ *     --level N         start at pilot level N (level-up perks, wormhole offer)
  *     --bot             start a real (non-demo) run flown by the autopilot: saves, shards and achievements count
  *     --screen NAME     open on "settings" or "achievements"
  */

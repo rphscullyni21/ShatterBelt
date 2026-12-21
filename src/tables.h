@@ -117,6 +117,36 @@ inline const AchInfo ACHIEVEMENTS[] = {
     {"HOARDER", "EARN 5,000 SHARDS IN TOTAL", 0, 15},
 };
 
+// ------------------------------------------------------------------ boss cutscene cards
+struct BossCard { const char* tagline; sf::Color col; };
+inline const BossCard BOSS_CARDS[] = {   // indexed by BossKind
+    {"IT ATE A PLANET. YOU'RE DESSERT.", {255, 80, 60}},
+    {"THE MOTHERSHIP WANTS ITS SAUCER BACK.", {140, 255, 120}},
+    {"300 METRES OF ANGRY GRAVEL.", {255, 170, 80}},
+};
+
+// ------------------------------------------------------------------ level-up perks
+// Every pilot level-up pauses the game and offers three perks bought with shards (or skip).
+// Tier 0 = ammo (cheap, this run), 1 = ship (pricey, this run), 2 = special (expensive, permanent).
+enum class Perk { HeavyRounds, Overclock, BombHoarder, LongFuse, ComboFuse,
+                  Afterburners, QuickDash, WaveShield, ExtraLife, Wormhole, Wormhole2, COUNT };
+struct PerkInfo { const char* name; const char* desc; int cost; int tier; int minLevel; };
+inline const PerkInfo PERKS[] = {
+    {"HEAVY ROUNDS", "BULLETS HIT\n25% HARDER", 35, 0, 0},
+    {"OVERCLOCK", "FIRE 15%\nFASTER", 35, 0, 0},
+    {"BOMB HOARDER", "+1 BOMB NOW.\nBOMBS DROP MORE", 45, 0, 0},
+    {"LONG FUSE", "POWER-UPS LAST\n30% LONGER", 40, 0, 0},
+    {"COMBO FUSE", "COMBO TIMER\n+0.6 SECONDS", 40, 0, 0},
+    {"AFTERBURNERS", "+20% THRUST\nAND TOP SPEED", 140, 1, 0},
+    {"QUICK DASH", "DASH RECHARGES\n40% FASTER", 130, 1, 0},
+    {"WAVE SHIELD", "FREE SHIELD AT\nTHE START OF\nEVERY WAVE", 180, 1, 0},
+    {"EXTRA LIFE", "+1 LIFE.\nRIGHT NOW.", 200, 1, 0},
+    {"WORMHOLE DRIVE", "HYPERSPACE BECOMES\nAN AIMED JUMP WITH\nA BLAST AT THE EXIT.\nPERMANENT.", 1200, 2, 10},
+    {"WORMHOLE MK II", "BIGGER WORMHOLE\nBLAST, FASTER\nRECHARGE.\nPERMANENT.", 2500, 2, 20},
+};
+constexpr int PERK_COUNT = static_cast<int>(Perk::COUNT);
+inline const char* TIER_NAMES[] = {"AMMO - THIS RUN", "SHIP - THIS RUN", "SPECIAL - FOREVER"};
+
 // ------------------------------------------------------------------ modes + settings
 struct ModeInfo { const char* name; const char* desc; };
 inline const ModeInfo MODES[] = {

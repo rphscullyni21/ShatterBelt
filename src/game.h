@@ -100,6 +100,12 @@ struct SaveData {              // persists between runs
     unsigned ach = 0;
     long lifetimeKills = 0, lifetimeOd = 0, lifetimeShards = 0;
     long xp = 0;
+    int wormhole = 0;   // 0 none, 1 Wormhole Drive, 2 Mk II
+};
+
+struct RunPerks {   // bought from the level-up pop-up, reset every run
+    float dmg = 1.f, fireRate = 1.f, powerTime = 1.f, thrust = 1.f, dashCd = 1.f, comboBonus = 0.f;
+    bool bombDrops = false, waveShield = false;
 };
 
 struct Portal { sf::Vector2f pos; float life, maxLife; bool exit; };
@@ -170,7 +176,7 @@ struct Input {
 
 struct HighScore { std::string name; long score; int wave; };
 
-enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Settings };
+enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Settings, LevelUp };
 enum class Phase { Intro, Active, Clear, BossIntro };
 
 struct Options {
@@ -249,6 +255,14 @@ private:
     int pilotLevel() const;
     void wormhole(int p);
     void drawLevelBar(sf::Vector2f pos, float width);
+    void drawBossCutscene();
+    float cutsceneEnv() const;   // 0..1 how far into 'cinema mode' the boss intro is
+    void openLevelUp();
+    void levelUpKey(sf::Keyboard::Key k);
+    void buyPerk(int card);
+    void drawLevelUp();
+    bool perkAvailable(int perk) const;
+    long wallet() const { return m_save.shards + m_runShards; }
     void button(const std::string& label, sf::Vector2f c, unsigned size, bool sel, int id);
     std::string settingValue(int row) const;
 
@@ -393,6 +407,12 @@ private:
     SaveData m_save;
     std::vector<Shard> m_shards;
     long m_runShards = 0;
+    RunPerks m_perks;
+    int m_levelSeen = 1;      // highest pilot level whose pop-up has been shown this run
+    int m_offer[3] = {0, 1, 2};
+    int m_luSel = 0;
+    std::string m_luMsg;
+    float m_luMsgT = 0.f;
     int m_levelBefore = 1;   // pilot level when the run started (for the game over screen)
     bool m_banked = false;
     int m_hangarTab = 0, m_hangarSel = 0;

@@ -28,6 +28,7 @@ constexpr float HYPER_COOLDOWN = 2.5f;
 constexpr int WORMHOLE_LEVEL = 10;      // hyperspace becomes an aimed wormhole jump
 constexpr int WORMHOLE2_LEVEL = 20;     // bigger exit blast, faster recharge
 constexpr float WORMHOLE_DIST = 380.f;
+constexpr float BOSS_INTRO_TIME = 5.f;   // length of the boss arrival cutscene
 
 // Bullets
 constexpr float PHOTON_SPEED = 780.f;

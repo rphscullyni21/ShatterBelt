@@ -112,6 +112,8 @@ void Game::newRun(bool demo) {
     m_lives = m_opt.lives + up(Upg::Hull) + (m_nPlayers == 2 ? 1 : 0) + (m_mode == Mode::BossRush ? 2 : 0); m_bombs = START_BOMBS + up(Upg::BombBay);
     m_shards.clear(); m_runShards = 0; m_banked = false; m_portals.clear();
     m_levelBefore = pilotLevel();
+    m_levelSeen = m_levelBefore;
+    m_perks = RunPerks{};
     m_combo = m_bestCombo = m_kills = m_lastShout = 0;
     m_comboT = m_meter = 0.f;
     m_weapon = Weapon::Blaster; m_weaponT = 0.f;
@@ -152,6 +154,7 @@ void Game::startWave(int n) {
     m_meteorT = 0.f;
     m_ufoT = frand(14.f, 24.f);
     m_subBanner.clear();
+    if (m_perks.waveShield) m_shieldT = std::max(m_shieldT, 8.f);
     if (!m_demo && m_nPlayers == 2 && n >= 5) unlock(Ach::TeamPlayer);
 
     auto edgeSpot = [&]() {
@@ -281,8 +284,16 @@ void Game::onKey(sf::Keyboard::Key k) {
         case State::Settings:
             settingsKey(k);
             break;
+        case State::LevelUp:
+            levelUpKey(k);
+            break;
         case State::Playing: {
             if (m_demo && !m_opt.demo) { toTitle(); break; }   // attract mode: any key returns to the title
+            if ((k == K::Enter || k == K::Tab) && m_phase == Phase::BossIntro && m_phaseT > 0.5f) {   // skip the cutscene
+                m_phaseT = std::max(m_phaseT, BOSS_INTRO_TIME - 0.45f);
+                if (m_boss) { m_boss->enter = 1.f; m_boss->pos = m_boss->target; }
+                break;
+            }
             if (k == K::Escape || k == K::P) {
                 m_state = State::Paused;
                 m_pauseSel = 0;
@@ -371,7 +382,11 @@ void Game::update(float dt) {
     }
 
     m_audio.setLoop(Sfx::Laser, false);
-    if (m_state == State::Paused) return;
+    if (m_state == State::LevelUp && m_opt.bot && m_stateT > 1.5f) {   // test autopilot: buy the first card if it can, else skip
+        if (wallet() >= PERKS[m_offer[0]].cost) buyPerk(0); else m_state = State::Playing;
+        return;
+    }
+    if (m_state == State::Paused || m_state == State::LevelUp) { m_luMsgT = std::max(0.f, m_luMsgT - dt); return; }
     if (m_state == State::Settings && m_settingsBack == State::Paused) return;
 
     // Menus and game over: let the world keep drifting in the background.
@@ -405,8 +420,13 @@ void Game::updatePlaying(float dt) {
     for (auto& e : m_edges) e = Edges{};
 
     // ---- wave phases
+    float prevT = m_phaseT;
     m_phaseT += dt;
-    if ((m_phase == Phase::Intro && m_phaseT > 2.4f) || (m_phase == Phase::BossIntro && m_phaseT > 3.6f)) {
+    if (m_phase == Phase::BossIntro) {
+        for (auto& sh : m_ships) sh.invuln = std::max(sh.invuln, 0.4f);   // nobody dies during the cutscene
+        if (prevT < 1.3f && m_phaseT >= 1.3f) { m_audio.play(Sfx::ExplodeL, 90.f, 0.55f); shake(0.5f); }   // name card slams in
+    }
+    if ((m_phase == Phase::Intro && m_phaseT > 2.4f) || (m_phase == Phase::BossIntro && m_phaseT > BOSS_INTRO_TIME)) {
         if (m_phase == Phase::BossIntro) m_audio.play(Sfx::BossRoar);
         m_phase = Phase::Active;
     }
@@ -438,6 +458,7 @@ void Game::updatePlaying(float dt) {
     for (int p = 0; p < m_nPlayers; p++) updateShip(p, dt, ins[p]);
     updateWorld(dt, wdt);
     collisions();
+    if (!m_demo && anyAlive() && pilotLevel() > m_levelSeen) { openLevelUp(); return; }
 
     // ---- timers
     if (m_weaponT > 0.f && (m_weaponT -= dt) <= 0.f) { m_weapon = Weapon::Blaster; popup(focusPos(), "POWER DOWN", sf::Color(160, 160, 160), 12); }
@@ -626,7 +647,7 @@ void Game::updateShip(int p, float dt, const Input& in) {
     if (in.right) s.angle += ROT_SPEED * dt;
     s.thrusting = in.thrust;
     if (in.thrust) {
-        s.vel += dir(s.angle) * THRUST * (1.f + 0.12f * up(Upg::Thrusters)) * dt;
+        s.vel += dir(s.angle) * THRUST * (1.f + 0.12f * up(Upg::Thrusters)) * m_perks.thrust * dt;
         sf::Vector2f back = s.pos - dir(s.angle) * s.r * 0.95f + dir(s.angle + 90.f) * s.r * (chance(0.5f) ? 0.26f : -0.26f);
         for (int i = 0; i < 2; i++) {
             sf::Color c = m_odT > 0.f ? hsv(m_time * 600 + i * 40, 1, 1) : (chance(0.5f) ? skinFlame(m_time + i, p == 0 ? m_save.skin : m_save.skin2) : sf::Color(255, 90, 30));
@@ -635,20 +656,20 @@ void Game::updateShip(int p, float dt, const Input& in) {
     }
     s.vel *= std::pow(DRAG, dt);
     float sp = len(s.vel);
-    float maxSp = MAX_SPEED * (1.f + 0.12f * up(Upg::Thrusters));
+    float maxSp = MAX_SPEED * (1.f + 0.12f * up(Upg::Thrusters)) * m_perks.thrust;
     if (s.dashT <= 0.f && sp > maxSp) s.vel *= maxSp / sp;
 
     if (in.dash && s.dashCd <= 0.f) {
         s.vel = dir(s.angle) * DASH_SPEED;
         s.dashT = 0.24f;
-        s.dashCd = DASH_COOLDOWN * (1.f - 0.25f * up(Upg::DashCoils));
+        s.dashCd = DASH_COOLDOWN * (1.f - 0.25f * up(Upg::DashCoils)) * m_perks.dashCd;
         m_audio.play(Sfx::Dash, 80.f, frand(0.9f, 1.1f));
         shake(0.15f);
     }
     if (s.dashT > 0.f)   // afterimages
         m_parts.push_back({s.pos, {0, 0}, 0.25f, 0.25f, s.r, 1.f, 0, 0, sf::Color(120, 200, 255, 160), PType::Smoke, true});
 
-    if (in.hyper && s.hyperCd <= 0.f && pilotLevel() >= WORMHOLE_LEVEL) wormhole(p);
+    if (in.hyper && s.hyperCd <= 0.f && m_save.wormhole >= 1) wormhole(p);
     else if (in.hyper && s.hyperCd <= 0.f) {
         sparks(s.pos, 30, sf::Color(150, 220, 255), 300);
         for (int tries = 0; tries < 40; tries++) {
@@ -724,6 +745,7 @@ void Game::updateShip(int p, float dt, const Input& in) {
 void Game::spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::Color col, float life, float r, float dmg, int pierce) {
     Bullet b;
     b.pos = pos; b.vel = vel; b.kind = kind; b.col = col; b.life = life; b.r = r; b.dmg = dmg; b.pierce = pierce;
+    if (kind != BulletKind::Enemy && kind != BulletKind::Chunk) b.dmg *= m_perks.dmg;
     m_bullets.push_back(b);
 }
 
@@ -787,6 +809,7 @@ void Game::fire(int p) {
             break;
         default: break;
     }
+    s.fireCd *= m_perks.fireRate;
     if (chaos) {
         s.fireCd = std::min(s.fireCd, 0.09f);
         if (chance(0.25f))
@@ -1035,6 +1058,7 @@ void Game::spawnPickup(sf::Vector2f pos, std::optional<PickKind> kind) {
             r -= PICKUPS[i].weight;
         }
         p.kind = static_cast<PickKind>(i);
+        if (m_perks.bombDrops && chance(0.15f)) p.kind = PickKind::Bomb;
     }
     m_pickups.push_back(p);
 }
@@ -1042,7 +1066,7 @@ void Game::spawnPickup(sf::Vector2f pos, std::optional<PickKind> kind) {
 void Game::collect(Pickup& p) {
     p.dead = true;
     const auto& info = PICKUPS[static_cast<int>(p.kind)];
-    const float pc = 1.f + 0.25f * up(Upg::PowerCell);
+    const float pc = (1.f + 0.25f * up(Upg::PowerCell)) * m_perks.powerTime;
     switch (p.kind) {
         case PickKind::Spread: m_weapon = Weapon::Spread; m_weaponT = WEAPON_TIME * pc; break;
         case PickKind::Rapid: m_weapon = Weapon::Rapid; m_weaponT = WEAPON_TIME * pc; break;
@@ -1104,7 +1128,7 @@ int Game::pilotLevel() const {
 
 void Game::wormhole(int p) {
     Ship& s = m_ships[p];
-    bool mk2 = pilotLevel() >= WORMHOLE2_LEVEL;
+    bool mk2 = m_save.wormhole >= 2;
     sf::Vector2f from = s.pos;
     sf::Vector2f to = s.pos + dir(s.angle) * WORMHOLE_DIST;
     wrap(to, 0.f);
@@ -1752,7 +1776,7 @@ void Game::collideShip(int p, bool ram) {
 void Game::addScore(long base, sf::Vector2f at, bool comboKill) {
     if (comboKill) {
         m_combo++;
-        m_comboT = COMBO_WINDOW;
+        m_comboT = COMBO_WINDOW + m_perks.comboBonus;
         m_bestCombo = std::max(m_bestCombo, m_combo);
         if (m_combo % 5 == 0) m_audio.play(Sfx::Combo, 60.f, std::min(2.5f, 1.f + m_combo / 40.f));
     }
@@ -1763,6 +1787,7 @@ void Game::addScore(long base, sf::Vector2f at, bool comboKill) {
     if (has(Mutator::Disco)) m *= 1.5f;
     long pts = static_cast<long>(base * m);
     m_score += pts;
+    if (!m_demo) m_save.xp += pts;   // score is also pilot XP
     sf::Color c = mult >= 8 ? hsv(m_time * 400, 0.8f, 1) : mult >= 4 ? sf::Color(255, 160, 40) : mult >= 2 ? sf::Color(255, 240, 120) : sf::Color(220, 220, 220);
     popup(at, "+" + std::to_string(pts), c, pts >= 1000 ? 20 : pts >= 100 ? 14 : 10, 0.8f);
 
@@ -1861,15 +1886,6 @@ void Game::bankShards() {
     m_shards.clear();
     m_save.shards += m_runShards;
     m_save.lifetimeShards += m_runShards;
-    int before = pilotLevel();
-    m_save.xp += m_score;
-    int after = pilotLevel();
-    if (after > before) {
-        m_toasts.push_back("LEVEL UP!|PILOT LEVEL " + std::to_string(after));
-        if (before < WORMHOLE_LEVEL && after >= WORMHOLE_LEVEL) m_toasts.push_back("WORMHOLE DRIVE ONLINE|HYPERSPACE IS NOW AN AIMED JUMP");
-        if (before < WORMHOLE2_LEVEL && after >= WORMHOLE2_LEVEL) m_toasts.push_back("WORMHOLE DRIVE MK II|BIGGER BLAST, FASTER RECHARGE");
-        m_audio.play(Sfx::Life, 90.f, 0.9f);
-    }
     if (m_save.lifetimeShards >= 5000) unlock(Ach::Hoarder);
     writeSave();
 }
