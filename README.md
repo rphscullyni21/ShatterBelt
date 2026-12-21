@@ -23,7 +23,7 @@ It's still C++ and SFML 3, like the original.
 
 ## How this was made (please read)
 
-I want to be upfront about this: **I did not write most of this game by myself, and I'm not
+I want to be upfront about this: **I did not write most of the new version of this game by myself, and I'm not
 pretending I did.** Shatterbelt is a collaboration between me and Claude, an AI from Anthropic.
 I wrote the original Asteroids project for CS 162 on my own
 ([that code is here](https://github.com/rphscullyni21/Computer-Science-II/tree/main/Asteroids)).
