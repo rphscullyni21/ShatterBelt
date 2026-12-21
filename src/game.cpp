@@ -442,7 +442,7 @@ void Game::updateShip(float dt, const Input& in) {
     s.thrusting = in.thrust;
     if (in.thrust) {
         s.vel += dir(s.angle) * THRUST * dt;
-        sf::Vector2f back = s.pos - dir(s.angle) * s.r;
+        sf::Vector2f back = s.pos - dir(s.angle) * s.r * 0.95f + dir(s.angle + 90.f) * s.r * (chance(0.5f) ? 0.26f : -0.26f);
         for (int i = 0; i < 2; i++) {
             sf::Color c = m_odT > 0.f ? hsv(m_time * 600 + i * 40, 1, 1) : (chance(0.5f) ? sf::Color(255, 200, 60) : sf::Color(255, 90, 30));
             m_parts.push_back({back, s.vel - dir(s.angle + frand(-18, 18)) * frand(140, 260), 0.35f, 0.35f, frand(2, 4) * s.r / SHIP_RADIUS, 0.2f, 0, 0, c, PType::Glow});
@@ -495,7 +495,7 @@ void Game::updateShip(float dt, const Input& in) {
     } else if (in.fire) {
         if (m_weapon == Weapon::Laser) {
             m_laserOn = true;
-            sf::Vector2f a = s.pos + dir(s.angle) * s.r, d = dir(s.angle);
+            sf::Vector2f a = s.pos + dir(s.angle) * s.r * 1.35f, d = dir(s.angle);
             float length = 1500.f;
             m_laserEnd = a + d * length;
             float dps = 16.f;
@@ -542,7 +542,7 @@ void Game::spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::
 
 void Game::fire() {
     Ship& s = m_ship;
-    sf::Vector2f nose = s.pos + dir(s.angle) * s.r;
+    sf::Vector2f nose = s.pos + dir(s.angle) * s.r * 1.35f;
     sf::Vector2f inherit = s.vel * 0.5f;
     auto photon = [&](float ang, sf::Color c, float speed = 1.f, float r = 3.f) {
         spawnBullet(nose, inherit + dir(ang) * PHOTON_SPEED * speed, BulletKind::Photon, c, PHOTON_LIFESPAN, r);

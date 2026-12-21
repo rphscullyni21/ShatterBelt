@@ -8,10 +8,16 @@ project in C++ and SFML
 ([original code here](https://github.com/rphscullyni21/Computer-Science-II/tree/main/Asteroids)).
 After the class I rebuilt it into a full arcade game.
 
-It's the same game at heart. The white ship with the red nose, the grey rocks, the yellow photon
+It's the same game at heart. The grey rocks, the yellow photon
 torpedoes, the red explosion circle, the 10/20/40 scoring and the `Game Over!` screen with the
 pulsing orange Y/N prompt are all still here. Now there are also waves, bosses, power-ups, combos,
 screen shake, bloom, synthesized chiptune music and sound effects, and a lot of chaos.
+
+The ship got a redesign too: the original white circle became a twin-engine fighter that keeps
+the red nose stripe. It's built to be practical in a busy fight. The arrowhead shape shows your
+heading at a glance, the hull matches the hitbox so what you see is what can get hit, bullets
+come out of the nose gun, flames come out of the two engine nozzles, and red/green wingtip nav
+lights show which way you're turning.
 
 It's still C++ and SFML 3, like the original.
 

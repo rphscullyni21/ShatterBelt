@@ -101,12 +101,53 @@ sf::Color Game::rockColor(const Rock& rk) const {
     }
 }
 
-// The ship is drawn exactly like the original: a white disc with a red nose line.
+// The ship: a compact twin-engine fighter. Design notes:
+//  - The silhouette is an arrowhead, so you can read its heading at a glance even in chaos.
+//  - The hull fits the collision circle (nose pokes out ~35%, wings stay inside it), so what
+//    you see is what can get hit. The hitbox is slightly forgiving, never unfair.
+//  - Guns sit in the nose, where bullets come out. Flames come out of the two visible nozzles.
+//  - Port/starboard nav lights (red left, green right) tell you which way you're rolling.
+//  - The red nose stripe is the original ship's red nose line, kept as a homage.
 void Game::drawShipShape(gfx::VA& va, gfx::VA& glow, sf::Vector2f pos, float angle, float r, sf::Color body, float a) {
-    gfx::glow(glow, pos, r * 2.6f, util::alpha(body, 45.f * a / 255.f));
-    gfx::circle(va, pos, r, util::alpha(body, a), 28);
-    gfx::circle(va, pos + dir(angle + 180.f) * r * 0.12f, r * 0.78f, util::alpha(scale(body, 0.9f), a), 24);
-    gfx::line(va, pos, pos + dir(angle) * r, std::max(2.f, r * 0.2f), util::alpha(sf::Color::Red, a));
+    float cs = std::cos(rad(angle)), sn = std::sin(rad(angle));
+    auto P = [&](float x, float y) { return pos + sf::Vector2f{x * cs - y * sn, x * sn + y * cs} * r; };
+    auto A = [&](sf::Color c, float k = 1.f) { return util::alpha(c, a * k); };
+    static const sf::Vector2f HULL[] = {
+        {1.35f, 0.f}, {0.55f, -0.26f}, {0.15f, -0.34f}, {-0.5f, -0.98f}, {-0.78f, -0.94f}, {-0.55f, -0.42f},
+        {-0.86f, -0.34f}, {-0.72f, 0.f}, {-0.86f, 0.34f}, {-0.55f, 0.42f}, {-0.78f, 0.94f}, {-0.5f, 0.98f},
+        {0.15f, 0.34f}, {0.55f, 0.26f}};
+    const int n = 14;
+    sf::Color hull = mix(scale(body, 0.74f), sf::Color(150, 165, 200), 0.25f), dark = mix(scale(body, 0.38f), sf::Color(50, 60, 90), 0.4f), edge = sf::Color(20, 24, 36);
+
+    gfx::glow(glow, pos, r * 2.4f, util::alpha(body, 22.f * a / 255.f));
+    // outline (slightly larger hull in dark), then the hull itself
+    for (int i = 0; i < n; i++) {
+        sf::Vector2f p0 = HULL[i] * 1.12f, p1 = HULL[(i + 1) % n] * 1.12f;
+        gfx::tri(va, P(-0.05f, 0), P(p0.x - 0.05f, p0.y), P(p1.x - 0.05f, p1.y), A(edge));
+    }
+    for (int i = 0; i < n; i++)
+        gfx::tri(va, pos, P(HULL[i].x, HULL[i].y), P(HULL[(i + 1) % n].x, HULL[(i + 1) % n].y), A(mix(hull, sf::Color::White, 0.2f)), A(hull), A(scale(hull, 0.85f)));
+    // darker wing panels
+    for (int sgn = -1; sgn <= 1; sgn += 2)
+        gfx::tri(va, P(0.05f, sgn * 0.36f), P(-0.5f, sgn * 0.9f), P(-0.5f, sgn * 0.42f), A(dark));
+    // engine pods and nozzles
+    for (int sgn = -1; sgn <= 1; sgn += 2) {
+        gfx::quad(va, P(-0.2f, sgn * 0.16f), P(-0.2f, sgn * 0.36f), P(-0.9f, sgn * 0.36f), P(-0.9f, sgn * 0.16f), A(dark));
+        gfx::glow(glow, P(-0.9f, sgn * 0.26f), r * 0.45f, A(sf::Color(255, 160, 60), 0.6f), 10);
+    }
+    // red nose stripe (the original's red nose line) and gun muzzle
+    gfx::line(va, P(0.55f, 0.f), P(1.3f, 0.f), std::max(1.5f, r * 0.14f), A(sf::Color(230, 30, 30)));
+    // cockpit
+        gfx::poly(va, P(0.36f, 0.f), {{1.f, 0.f}, {-0.2f, -0.65f}, {-0.9f, -0.5f}, {-0.9f, 0.5f}, {-0.2f, 0.65f}}, angle, r * 0.24f,
+              A(sf::Color(40, 120, 190)), A(sf::Color(150, 220, 255)));
+    // nav lights
+    bool blink = std::fmod(m_time, 1.f) < 0.5f;
+    gfx::circle(va, P(-0.6f, -0.95f), std::max(1.f, r * 0.09f), A(sf::Color(255, 40, 40)), 8);
+    gfx::circle(va, P(-0.6f, 0.95f), std::max(1.f, r * 0.09f), A(sf::Color(40, 255, 80)), 8);
+    if (blink) {
+        gfx::glow(glow, P(-0.6f, -0.95f), r * 0.4f, A(sf::Color(255, 40, 40), 0.8f), 8);
+        gfx::glow(glow, P(-0.6f, 0.95f), r * 0.4f, A(sf::Color(40, 255, 80), 0.8f), 8);
+    }
 }
 
 // ======================================================================= frame
@@ -389,11 +430,13 @@ void Game::drawWorld() {
             sf::Color body = sf::Color::White;
             if (m_odT > 0.f) body = hsv(m_time * 720.f, 0.55f, 1.f);
             else if (m_megaT > 0.f) body = sf::Color(255, 180, 235);
-            if (s.thrusting) {
-                sf::Vector2f back = s.pos - dir(s.angle) * s.r * 0.8f, perp = dir(s.angle + 90.f) * s.r * 0.5f;
-                sf::Vector2f tip = s.pos - dir(s.angle) * (s.r * 1.8f + frand(0, s.r));
-                gfx::tri(m_fx, back + perp, back - perp, tip, sf::Color(255, 200, 60, 200), sf::Color(255, 200, 60, 200), sf::Color(255, 60, 20, 0));
-            }
+            if (s.thrusting)
+                for (int sgn = -1; sgn <= 1; sgn += 2) {
+                    sf::Vector2f side = dir(s.angle + 90.f) * (s.r * 0.26f * sgn);
+                    sf::Vector2f back = s.pos - dir(s.angle) * s.r * 0.9f + side, perp = dir(s.angle + 90.f) * s.r * 0.12f;
+                    sf::Vector2f tip = back - dir(s.angle) * (s.r * 1.1f + frand(0, s.r * 0.8f));
+                    gfx::tri(m_fx, back + perp, back - perp, tip, sf::Color(140, 220, 255, 230), sf::Color(140, 220, 255, 230), sf::Color(255, 120, 40, 0));
+                }
             if (m_megaT > 0.f) gfx::glow(m_fx, s.pos, s.r * 3.f, sf::Color(255, 80, 200, u8(60 + 40 * std::sin(m_time * 12))));
             if (m_odT > 0.f) gfx::glow(m_fx, s.pos, s.r * 4.f, hsv(m_time * 500.f, 1.f, 1.f, 90.f));
             drawShipShape(m_main, m_fx, s.pos, s.angle, s.r, body, a);
@@ -409,7 +452,7 @@ void Game::drawWorld() {
                     gfx::glow(m_fx, dp, 18.f, sf::Color(120, 255, 170, 120));
                 }
             if (m_laserOn) {
-                sf::Vector2f a0 = s.pos + dir(s.angle) * s.r;
+                sf::Vector2f a0 = s.pos + dir(s.angle) * s.r * 1.35f;
                 float w = 1.f + 0.25f * std::sin(m_time * 60.f);
                 gfx::line(m_fx, a0, m_laserEnd, 26.f * w, sf::Color(255, 40, 80, 60));
                 gfx::line(m_fx, a0, m_laserEnd, 11.f * w, sf::Color(255, 90, 130, 180));
@@ -531,7 +574,7 @@ void Game::drawWorld() {
 
 void Game::drawHud() {
     // ---- shapes first
-    for (int i = 0; i < std::min(m_lives, 10); i++) drawShipShape(m_top, m_top, {32.f + i * 26.f, 100.f}, -90.f, 9.f, sf::Color::White, 255.f);
+    for (int i = 0; i < std::min(m_lives, 10); i++) drawShipShape(m_top, m_top, {32.f + i * 26.f, 102.f}, -90.f, 8.f, sf::Color::White, 255.f);
     for (int i = 0; i < m_bombs; i++) {
         sf::Vector2f c{32.f + i * 26.f, 128.f};
         gfx::circle(m_top, c, 8.f, sf::Color(255, 110, 40), 16);
