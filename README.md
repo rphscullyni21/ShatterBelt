@@ -368,7 +368,7 @@ timbre and speed, and the boss's lines show up in a speech bubble. Each one also
   No screen flashes.
 - **BARON VON BILLINGS.** A made-up billionaire villain with a posh laugh. Coin spirals, slow
   "eviction notices", lawyer drones, and a stock-crash chart that turns into a laser.
-- **LORD SNIVELTON.** A tiny top hat, enormous sideburns and a nasal, whiny voice that never stops
+- **LORD SNIVELTON.** A tiny top hat, enormous dark brown sideburns, a greying beard and a nasal, whiny voice that never stops
   complaining about you ("WHY WOULD YOU DO THAT?!", "NOT THE SIDEBURNS!"). Teacup tantrums, streams
   of tears, homing complaint forms, and a stomping meltdown that sends out shockwaves.
 - **ODIN.** One eye, a gravelly old voice, two ravens that circle and dive at you, rune circles
@@ -379,18 +379,24 @@ timbre and speed, and the boss's lines show up in a speech bubble. Each one also
   circles of judgment: get out before they close.
 - **THE HIVE QUEEN.** A buzzing chitter. Drone swarms, eggs that hatch into more drones if you
   don't shoot them in time, and acid spit.
-- **THE COLOSSUS.** A giant robot head with a robotic voice. Rocket fists you can't destroy (they
+- **BENDER.** A giant steel-bending robot head with a robotic voice and smoking exhaust stacks. Rocket fists you can't destroy (they
   hit like the Maw's slap), a sweeping optic beam, and a ground pound shockwave.
 - **THE STARWHALE.** A cosmic whale that sings. Sonic rings, clouds of krill, and full-speed
   swim-bys across the screen.
-- **THE WRAITH GALLEON.** A ghost ship with a howling wind and a tolling bell. Broadsides, ghostly
+- **THE FLYING DUTCHMAN.** The ghost ship of sailors' legend with a howling wind and a tolling bell. Broadsides, ghostly
   skulls, and it fades out (you can't hit it) and reappears somewhere else.
 - **THE MIRROR.** A glass copy of your own ship that mirrors your position, fires your blaster
   back at you, sends out clones, and puts up a shield that reflects your shots.
 - **SOLARIS.** A living star with a roaring voice. Curved solar flares (marked first), corona
-  bursts and sunspots it flings at you.
+  bursts and sunspots it flings at you. Every so often it winds up a **SOLAR FLARE**: the screen
+  goes almost completely white (you can just make out faint outlines) and you're stunned for a
+  few seconds. It throws out a couple of rocks first: hide behind one and you're in its shadow.
+  A shield also burns away instead of you getting stunned. Reduced Flash Mode makes the white-out
+  slower, dimmer and cream-coloured.
 
-All the bosses are original characters; Zeus, Odin, Hera and Anubis come from mythology.
+The bosses are our own characters; Zeus, Odin, Hera, Anubis and the Flying Dutchman come from
+myth and legend. Bender is just the name Nick picked for the robot; the design and lines are
+original, and the game isn't affiliated with any show.
 
 ### Juice
 Screen shake, hit-stop, slow motion on death, particles everywhere, bloom, chromatic

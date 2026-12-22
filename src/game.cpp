@@ -129,7 +129,7 @@ void Game::newRun(bool demo) {
     if (m_opt.evo >= 0 && m_opt.evo < EVO_COUNT) { m_perks.evos = 1u << m_opt.evo; m_evoShow = m_opt.evo; }
     m_tractor = {}; m_shells.clear(); m_bolts.clear(); m_flames.clear(); m_mortarT = 2.f; m_zapT = 0.f; m_evoT = m_evoShow >= 0 && m_opt.evo >= 0 ? 3.2f : 0.f;
     m_replay.clear(); m_recT = 0.f; m_replaySel = 0;
-    m_loot.clear(); m_prizes.clear(); m_lootT = m_opt.prize >= 0 ? 2.f : frand(30.f, 50.f); m_godT = 0.f; m_godUsed = false; m_antiT = 0.f; m_antiUsed = false; m_ghostT = 0.f;
+    m_loot.clear(); m_prizes.clear(); m_lootT = m_opt.prize >= 0 ? 2.f : frand(30.f, 50.f); m_godT = 0.f; m_godUsed = false; m_antiT = 0.f; m_blindT = 0.f; m_antiUsed = false; m_ghostT = 0.f;
     m_ships[GHOST] = Ship{}; m_ships[GHOST].alive = false; m_ships[GHOST].active = false;
     m_combo = m_bestCombo = m_kills = m_lastShout = 0;
     m_comboT = m_meter = 0.f;
@@ -529,6 +529,7 @@ void Game::updatePlaying(float dt) {
     m_megaT = std::max(0.f, m_megaT - dt);
     m_droneT = std::max(0.f, m_droneT - dt);
     if (m_antiT > 0.f) m_antiT = std::max(0.f, m_antiT - dt);
+    if (m_blindT > 0.f) m_blindT = std::max(0.f, m_blindT - dt);
     if (m_godT > 0.f && (m_godT -= dt) <= 0.f) {
         shout("MORTAL AGAIN", sf::Color(200, 200, 220));
         m_audio.setMusicPitch(m_odT > 0.f ? 1.15f : 1.f);
@@ -726,7 +727,7 @@ Ship& Game::nearestShip(sf::Vector2f from) {
     return *best;
 }
 
-void Game::updateShip(int p, float dt, const Input& in) {
+void Game::updateShip(int p, float dt, const Input& inRaw) {
     Ship& s = m_ships[p];
     s.laserOn = false;
     if (!s.alive) {
@@ -734,6 +735,9 @@ void Game::updateShip(int p, float dt, const Input& in) {
         s.respawnT -= dt;
         return;
     }
+    s.stunT = std::max(0.f, s.stunT - dt);
+    const Input stunned{};
+    const Input& in = s.stunT > 0.f ? stunned : inRaw;   // blinded by a solar flare: the controls don't answer
     s.invuln = std::max(0.f, s.invuln - dt);
     s.dashCd = std::max(0.f, s.dashCd - dt);
     s.dashT = std::max(0.f, s.dashT - dt);

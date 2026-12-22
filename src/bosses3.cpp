@@ -8,9 +8,10 @@
  *     HERA              queen of the gods: peacock feathers, watching eyes, a jealous glare
  *     ANUBIS            weighs your heart: scarab swarms, sandstorms, circles of judgment
  *     THE HIVE QUEEN    lays eggs that hatch into drones, spits acid
- *     THE COLOSSUS      a giant robot head with rocket fists and an optic beam
+ *     BENDER            a giant steel-bending robot head with rocket fists and an optic beam
+ *                       (Nick's name for it; the look and lines are our own)
  *     THE STARWHALE     a cosmic whale: sonic rings, krill clouds, full-speed swim-bys
- *     THE WRAITH GALLEON a ghost ship that fades out (and can't be hit) between broadsides
+ *     THE FLYING DUTCHMAN the ghost ship of legend: fades out (and can't be hit) between broadsides
  *     THE MIRROR        a glass copy of your ship that mirrors you and reflects your shots
  *     SOLARIS           a living star: curved solar flares, corona bursts, sunspots
  *   Every character here is original; the gods are from mythology.
@@ -56,9 +57,10 @@ const BossLines LINES[BOSS_KINDS] = {
      {"UNACCEPTABLE!", "HOW RUDE."}, {}, "ZEUS WILL HEAR OF THIS..."},
     {"YOUR HEART WILL BE WEIGHED.", {"RISE, SCARABS", "THE SANDS TAKE ALL", "THE SCALES TIP"}, {"..."}, {}, "THE SCALES... BALANCE..."},
     {"SKREEE! THE HIVE HUNGERS.", {"MY CHILDREN!", "HATCH!", "SKRAAA!"}, {"SKREE!"}, {}, "THE HIVE... ENDURES..."},
-    {"COLOSSUS ONLINE. TARGET: YOU.", {"ROCKET PUNCH.", "OPTIC BEAM.", "GROUND POUND."}, {"DAMAGE: MINIMAL.", "ERROR."}, {}, "SYSTEM... FAILURE..."},
+    {"I BEND STEEL. I'LL BEND YOU.", {"FIST, MEET FACE.", "OPTIC BEAM: ENGAGED.", "TIME TO FLATTEN THINGS."},
+     {"DENTED. ANNOYING.", "I'LL JUST BEND THAT BACK", "ERROR: RUDENESS DETECTED"}, {}, "BENT... BEYOND... REPAIR..."},
     {nullptr, {}, {}, {}, nullptr},
-    {"YO HO... THE DEAD SAIL AGAIN.", {"FIRE THE CANNONS!", "CREW... RISE...", "INTO THE FOG..."}, {"ARRR!"}, {}, "BACK... TO THE DEEP..."},
+    {"THE DUTCHMAN SAILS AGAIN...", {"FIRE THE CANNONS!", "CREW... RISE...", "INTO THE FOG..."}, {"ARRR!"}, {}, "BACK... TO THE DEEP..."},
     {"I AM YOU. BUT BETTER.", {"COPY THAT.", "LOOK FAMILIAR?", "REFLECT ON THIS."}, {"RUDE."}, {}, "...WE BOTH LOSE."},
     {"I WAS SHINING BEFORE YOUR PLANET WAS BORN.", {"BASK IN ME!", "FEEL THE HEAT!"}, {"YOU BURN ME?"}, {}, "...NOT... TODAY..."},
 };
@@ -116,6 +118,42 @@ void Game::bossDeathLine() {
     const BossLines& L = LINES[static_cast<int>(m_boss->kind)];
     if (L.death) bossSay(L.death, BossCue::Shout);
     else bossCue(BossCue::Signature, 100.f);
+}
+
+void Game::solarFlare() {
+    if (!m_boss) return;
+    sf::Vector2f sun = m_boss->pos;
+    bool anyBlind = false;
+    m_audio.play(Sfx::Bomb, 90.f, 0.55f);
+    shake(0.4f);
+    for (int p = 0; p < m_nPlayers; p++) {
+        Ship& s = m_ships[p];
+        if (!s.alive) continue;
+        bool shaded = false;   // a rock between you and the sun keeps you in its shadow
+        for (auto& r : m_rocks)
+            if (!r.dead && len(r.pos - s.pos) < len(sun - s.pos) && segDist(r.pos, s.pos, sun) < r.r * 0.9f) { shaded = true; break; }
+        if (shaded) { popup(s.pos + sf::Vector2f{0.f, -36.f}, "SHADED!", sf::Color(150, 220, 255), 16, 1.4f); continue; }
+        if (m_shieldT > 0.f) { m_shieldT = 0.f; popup(s.pos + sf::Vector2f{0.f, -36.f}, "SHIELD BURNED AWAY", sf::Color(80, 255, 255), 14, 1.4f); continue; }
+        s.stunT = STUN_TIME;
+        s.vel *= 0.3f;
+        s.thrusting = false;
+        anyBlind = true;
+        popup(s.pos + sf::Vector2f{0.f, -36.f}, "BLINDED!", sf::Color(255, 230, 150), 18, 1.6f);
+    }
+    if (anyBlind) m_blindT = BLIND_TIME;
+}
+
+void Game::drawBlind(sf::RenderTarget& rt) {
+    if (m_blindT <= 0.f) return;
+    // a white-out you can only just see through: a smooth ramp, a hold, a slow fade, never a flicker.
+    // Reduced Flash Mode makes it slower, dimmer and cream-coloured.
+    bool soft = !m_set.flashes || m_set.calm;
+    float e = BLIND_TIME - m_blindT, ramp = soft ? 0.9f : 0.35f, hold = 2.4f;
+    float a = e < ramp ? e / ramp : e < hold ? 1.f : std::max(0.f, m_blindT / (BLIND_TIME - hold));
+    a = a * a * (3.f - 2.f * a);
+    sf::RectangleShape f({W, H});
+    f.setFillColor(soft ? sf::Color(225, 220, 205, u8(185 * a)) : sf::Color(255, 252, 238, u8(232 * a)));
+    rt.draw(f);
 }
 
 void Game::slapShip(int p, sf::Vector2f from) {
@@ -254,7 +292,7 @@ void Game::spawnBoss3(Boss& b, float hpMul) {
         case BossKind::Anubis: b.name = "ANUBIS"; b.r = 66.f; b.maxHp = 220.f; break;
         case BossKind::HiveQueen: b.name = "THE HIVE QUEEN"; b.r = 72.f; b.maxHp = 230.f; b.pos = {-200.f, H * 0.4f}; b.target = {W * 0.3f, H * 0.35f}; break;
         case BossKind::Colossus:
-            b.name = "THE COLOSSUS"; b.r = 80.f; b.maxHp = 250.f;
+            b.name = "BENDER"; b.r = 80.f; b.maxHp = 250.f;
             for (int e = -1; e <= 1; e += 2) {
                 Minion f; f.kind = MFist; f.solid = true; f.r = 34.f;
                 f.pos = b.pos + sf::Vector2f{e * 190.f, 40.f}; f.a = 0.f;
@@ -263,9 +301,9 @@ void Game::spawnBoss3(Boss& b, float hpMul) {
             }
             break;
         case BossKind::Starwhale: b.name = "THE STARWHALE"; b.r = 70.f; b.maxHp = 250.f; b.pos = {-300.f, H * 0.35f}; b.target = {W * 0.35f, H * 0.35f}; b.heading = 1.f; b.ambT = 4.f; break;
-        case BossKind::GhostShip: b.name = "THE WRAITH GALLEON"; b.r = 90.f; b.maxHp = 230.f; b.v[0] = 1.f; b.heading = 1.f; b.target = {W / 2, 230.f}; break;
+        case BossKind::GhostShip: b.name = "THE FLYING DUTCHMAN"; b.r = 90.f; b.maxHp = 230.f; b.v[0] = 1.f; b.heading = 1.f; b.target = {W / 2, 230.f}; break;
         case BossKind::Mirror: b.name = "THE MIRROR"; b.r = 42.f; b.maxHp = 190.f; b.pos = {W / 2, -120.f}; b.target = {W / 2, 160.f}; break;
-        case BossKind::Solaris: default: b.name = "SOLARIS"; b.r = 80.f; b.maxHp = 250.f; b.target = {W / 2, 180.f}; break;
+        case BossKind::Solaris: default: b.name = "SOLARIS"; b.r = 80.f; b.maxHp = 250.f; b.target = {W / 2, 180.f}; b.v[0] = 7.f; break;
     }
     b.maxHp *= hpMul;
 }
@@ -509,7 +547,7 @@ void Game::updateBoss3(Boss& b, float dt, Ship& s, bool enraged) {
             }
             break;
         }
-        // ---------------------------------------------------------------- COLOSSUS
+        // ---------------------------------------------------------------- BENDER (BossKind::Colossus)
         case BossKind::Colossus: {
             b.pos.x += (std::clamp(s.pos.x, 300.f, W - 300.f) - b.pos.x) * std::min(1.f, dt * 0.5f);
             b.pos.y = 150.f + std::sin(b.t * 0.7f) * 12.f;
@@ -607,7 +645,7 @@ void Game::updateBoss3(Boss& b, float dt, Ship& s, bool enraged) {
             }
             break;
         }
-        // ---------------------------------------------------------------- WRAITH GALLEON
+        // ---------------------------------------------------------------- FLYING DUTCHMAN (BossKind::GhostShip)
         case BossKind::GhostShip: {
             // v[0] = how solid it looks (0..1), v[1] = fade direction
             if (b.v[1] != 0.f) {
@@ -698,6 +736,31 @@ void Game::updateBoss3(Boss& b, float dt, Ship& s, bool enraged) {
                         if (m.t > 2.5f) { m.a = 1.f; m.solid = false; m.vel = norm(s.pos - m.pos) * 330.f; m_audio.play(Sfx::Dash, 40.f, 0.7f); m.hp = 2.f; }
                     }
                 }
+            // SOLAR FLARE: a long, loud wind-up, then a white-out that stuns anyone not hiding behind a rock
+            b.v[0] -= dt;
+            if (b.v[1] > 0.f) {
+                b.v[1] -= dt;
+                if (b.v[1] <= 0.f) solarFlare();
+                break;
+            }
+            if (b.v[0] <= 0.f && m_blindT <= 0.f) {
+                b.v[0] = enraged ? 11.f : 15.f;
+                b.v[1] = 1.9f;
+                bossCue(BossCue::Signature, 120.f);
+                bossSay("LOOK AT ME!", BossCue::Shout);
+                shout("SOLAR FLARE!", sf::Color(255, 200, 90));
+                int rocks = 0;
+                for (auto& r : m_rocks) if (!r.dead) rocks++;
+                if (rocks < 14)   // throw out some cover
+                    for (int i = 0; i < 2; i++) {
+                        sf::Vector2f p = s.pos + norm(b.pos - s.pos) * frand(90.f, 140.f) + randDir() * 40.f;
+                        p.x = std::clamp(p.x, 60.f, W - 60.f); p.y = std::clamp(p.y, 60.f, H - 60.f);
+                        m_newRocks.push_back(makeRock(3, RockKind::Normal, p, randDir() * 15.f));
+                    }
+                for (int p = 0; p < m_nPlayers; p++)
+                    if (m_ships[p].alive) popup(m_ships[p].pos + sf::Vector2f{0.f, -40.f}, "HIDE BEHIND A ROCK!", sf::Color(255, 220, 120), 14, 1.8f);
+                break;
+            }
             switch (nextAttack(2.7f, 1.9f)) {
                 case 0: {
                     int n = enraged ? 4 : 3;
@@ -890,8 +953,8 @@ void Game::drawBoss3(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool enr
     switch (b.kind) {
         // ---------------------------------------------------------------- LORD SNIVELTON
         case BossKind::Snivelton: {
-            sf::Color skin = F(enraged ? sf::Color(180, 115, 110) : sf::Color(168, 138, 125));
-            sf::Color hair = F(sf::Color(95, 60, 40));
+            sf::Color skin = F(enraged ? sf::Color(160, 100, 96) : sf::Color(150, 122, 110));
+            sf::Color hair = F(sf::Color(62, 38, 24));   // dark brown sideburns
             gfx::glow(m_fx, bp, 120.f, sf::Color(255, 150, 200, 35));
             // frilly collar
             for (int i = 0; i < 9; i++) gfx::circle(m_main, bp + sf::Vector2f{(i - 4) * 13.f, 56.f + std::abs(i - 4) * -2.f}, 11.f, F(sf::Color(170, 170, 180)), 12);
@@ -910,6 +973,13 @@ void Game::drawBoss3(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool enr
                 gfx::line(m_main, ep + sf::Vector2f{-e * 2.f, -15.f}, ep + sf::Vector2f{e * 11.f, enraged ? -9.f : -11.f}, 3.f, hair);   // worried brows
                 if (std::fmod(b.t + e * 0.4f, 1.2f) < 0.6f) gfx::circle(m_main, ep + sf::Vector2f{e * 3.f, 9.f + std::fmod(b.t * 30.f, 18.f)}, 3.f, sf::Color(130, 190, 255), 8);   // tears
             }
+            // a scruffy greying beard, salt and pepper, joining the sideburns along the jaw
+            for (int i = 0; i < 11; i++) {
+                float a = 25.f + i * 13.f;
+                sf::Vector2f bpnt = bp + dir(a) * 40.f + sf::Vector2f{0.f, 4.f};
+                gfx::circle(m_main, bpnt, 9.f + (i > 2 && i < 8 ? 3.f : 0.f), F(i % 3 == 0 ? sf::Color(95, 88, 82) : i % 3 == 1 ? sf::Color(140, 136, 130) : sf::Color(118, 110, 102)), 10);
+            }
+            gfx::circle(m_main, bp + sf::Vector2f{0.f, 46.f}, 11.f, F(sf::Color(130, 125, 118)), 12);
             gfx::circle(m_main, bp + sf::Vector2f{0.f, 8.f}, 5.f, scale(skin, 0.85f), 10);
             float wob = std::sin(b.t * 25.f) * (1.5f + b.mouth * 2.f);   // quivering lip
             gfx::line(m_main, bp + sf::Vector2f{-12.f, 26.f}, bp + sf::Vector2f{0.f, 21.f + wob}, 3.f, sf::Color(120, 50, 60));
@@ -1052,16 +1122,18 @@ void Game::drawBoss3(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool enr
             for (int i = -2; i <= 2; i++) gfx::tri(m_main, head + sf::Vector2f{i * 9.f - 4.f, -22.f}, head + sf::Vector2f{i * 9.f + 4.f, -22.f}, head + sf::Vector2f{i * 9.f, -36.f}, sf::Color(200, 160, 60));
             break;
         }
-        // ---------------------------------------------------------------- COLOSSUS
+        // ---------------------------------------------------------------- BENDER (BossKind::Colossus)
         case BossKind::Colossus: {
             sf::Color metal = F(enraged ? sf::Color(115, 85, 80) : sf::Color(95, 100, 115)), dark = scale(metal, 0.6f);
             gfx::glow(m_fx, bp, 150.f, enraged ? sf::Color(255, 80, 60, 40) : sf::Color(120, 180, 255, 30));
             gfx::quad(m_main, bp + sf::Vector2f{-70, -70}, bp + sf::Vector2f{70, -70}, bp + sf::Vector2f{80, 50}, bp + sf::Vector2f{-80, 50}, metal);
             gfx::quad(m_main, bp + sf::Vector2f{-60, 50}, bp + sf::Vector2f{60, 50}, bp + sf::Vector2f{50, 80.f + b.mouth * 10.f}, bp + sf::Vector2f{-50, 80.f + b.mouth * 10.f}, dark);   // jaw
             for (int i = 0; i < 5; i++) gfx::rect(m_main, bp + sf::Vector2f{-40.f + i * 17.f, 56.f}, {10.f, 8.f}, sf::Color(200, 200, 190));
-            gfx::rect(m_main, bp + sf::Vector2f{-10, -90}, {20, 22}, dark);   // antenna mount
-            gfx::line(m_main, bp + sf::Vector2f{0, -90}, bp + sf::Vector2f{0, -118}, 3.f, dark);
-            gfx::circle(m_main, bp + sf::Vector2f{0, -120}, 5.f, std::fmod(b.t, 1.f) < 0.5f ? sf::Color(255, 60, 60) : sf::Color(90, 30, 30), 8);
+            for (int e = -1; e <= 1; e += 2) {   // exhaust stacks on the crown, puffing smoke
+                gfx::rect(m_main, bp + sf::Vector2f{e * 40.f - 9.f, -92.f}, {18.f, 24.f}, dark);
+                if (std::fmod(b.t + e * 0.3f, 1.2f) < 0.03f)
+                    m_parts.push_back({bp + sf::Vector2f{e * 40.f, -96.f}, {0, -50}, 1.2f, 1.2f, 14.f, 0.6f, 0, 0, sf::Color(80, 80, 90, 110), PType::Smoke});
+            }
             for (int i = 0; i < 4; i++) for (int e = -1; e <= 1; e += 2) gfx::circle(m_main, bp + sf::Vector2f{e * 60.f, -55.f + i * 30.f}, 4.f, dark, 8);   // rivets
             // visor eyes
             gfx::rect(m_main, bp + sf::Vector2f{-56, -30}, {112, 28}, sf::Color(20, 20, 30));
@@ -1110,7 +1182,7 @@ void Game::drawBoss3(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool enr
             if (b.chargeT > 0.f) gfx::glow(m_fx, P(120, 0), 60.f, sf::Color(150, 200, 255, 150));
             break;
         }
-        // ---------------------------------------------------------------- WRAITH GALLEON
+        // ---------------------------------------------------------------- FLYING DUTCHMAN (BossKind::GhostShip)
         case BossKind::GhostShip: {
             float vis = b.v[0];
             float A = 70.f + 185.f * vis;
@@ -1173,7 +1245,20 @@ void Game::drawBoss3(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool enr
                 gfx::circle(m_main, ep + look * 3.f, 4.5f, sf::Color(90, 30, 10), 10);
                 gfx::line(m_main, ep + sf::Vector2f{-12.f * e, enraged ? -20.f : -16.f}, ep + sf::Vector2f{10.f * e, -14.f}, 4.f, scale(core, 0.6f));
             }
-            gfx::ellipse(m_main, bp + sf::Vector2f{0, 26}, 18.f, 4.f + b.mouth * 8.f, sf::Color(110, 40, 10), 14);
+            gfx::ellipse(m_main, bp + sf::Vector2f{0, 26}, 18.f, 4.f + b.mouth * 8.f + (b.v[1] > 0.f ? 10.f : 0.f), sf::Color(110, 40, 10), 14);
+            if (b.v[1] > 0.f) {   // the flare charging: the glow swells steadily (no pulsing)
+                float k = 1.f - b.v[1] / 1.9f;
+                gfx::glow(m_fx, bp, 220.f + 260.f * k, sf::Color(255, 200, 110, u8(40 + 90 * k)));
+                gfx::ring(m_fx, bp, b.r + 260.f * (1.f - k), 4.f, sf::Color(255, 220, 140, u8(80 + 120 * k)), 48);
+            }
+            for (int p = 0; p < m_nPlayers; p++) {   // dizzy stars over a stunned ship
+                const Ship& sh = m_ships[p];
+                if (!sh.alive || sh.stunT <= 0.f) continue;
+                for (int i = 0; i < 3; i++) {
+                    sf::Vector2f sp = sh.pos + sf::Vector2f{0.f, -sh.r - 14.f} + sf::Vector2f{std::cos(m_time * 5.f + i * 2.1f) * 16.f, std::sin(m_time * 5.f + i * 2.1f) * 5.f};
+                    gfx::circle(m_main, sp, 3.f, sf::Color(255, 230, 120), 6);
+                }
+            }
             break;
         }
     }

@@ -215,7 +215,7 @@ const VoiceProfile VOICES[17] = {
     {330, 1.15f, Wave::Tri, 0.05f, 0.05f, 6, 0.9f, 1.05f, 0.f},         // Hera: regal, operatic
     {120, 0.9f, Wave::Saw, 0.85f, 0.f, 1, 0.8f, 0.9f, 0.f},             // Anubis: a whisper
     {200, 1.6f, Wave::Pulse12, 0.2f, 0.3f, 40, 2.f, 1.f, 0.f},          // Hive Queen: buzzing chitter
-    {80, 1.f, Wave::Square, 0.05f, 0.f, 1, 0.9f, 1.f, 0.f},             // Colossus: robot (ring-modded)
+    {80, 1.f, Wave::Square, 0.05f, 0.f, 1, 0.9f, 1.f, 0.f},             // Bender: robot (ring-modded)
     {110, 0.75f, Wave::Sine, 0.05f, 0.03f, 3, 0.4f, 1.6f, 0.f},         // Starwhale: song
     {160, 0.9f, Wave::Sine, 0.5f, 0.08f, 4, 0.5f, 0.8f, 0.f},           // Ghost ship: wailing
     {500, 1.5f, Wave::Tri, 0.f, 0.f, 1, 1.2f, 1.1f, 0.f},               // Mirror: glassy (played backwards)
@@ -277,7 +277,7 @@ Buf voiceCue(int k, BossCue cue) {
                 for (int i = 0; i < 7; i++) tone(b, i * 0.03f, Wave::Pulse12, 120.f + i * 9.f, 240.f + i * 15.f, 1.2f, 0.12f, 1.f, 0.05f, 0.1f, 30.f + i * 3.f);
                 for (int i = 0; i < 8; i++) noiseBurst(b, 0.2f + i * 0.09f, 0.03f, 0.5f, 0.9f, 0.9f, 8.f, true);
                 break;
-            case 12:  // Colossus: servos spin up, then a huge clang
+            case 12:  // Bender: servos spin up, then a huge clang
                 tone(b, 0, Wave::Saw, 200, 1200, 0.7f, 0.2f, 0.5f, 0.05f); tone(b, 0, Wave::Square, 100, 600, 0.7f, 0.1f, 0.5f, 0.05f);
                 bell(b, 0.7f, 70.f, 1.1f, 1.f, 2.5f); noiseBurst(b, 0.7f, 0.25f, 1.f, 0.5f, 0.05f, 6.f); break;
             case 13:  // Starwhale: song

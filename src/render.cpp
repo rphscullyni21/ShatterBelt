@@ -398,6 +398,7 @@ void Game::render() {
         m_post.setUniform("flashColor", sf::Glsl::Vec3(m_flashCol.r / 255.f, m_flashCol.g / 255.f, m_flashCol.b / 255.f));
         m_final.clear();
         m_final.draw(scene, &m_post);
+        drawBlind(m_final);
         drawAntimatter(m_final);
         m_final.display();
         m_prevFrame.update(m_final.getTexture());   // for motion blur next frame
@@ -406,6 +407,7 @@ void Game::render() {
     } else {
         captureReplay(m_scene.getTexture());
         m_window.draw(scene);
+        drawBlind(m_window);
         drawAntimatter(m_window);
         if (m_flash > 0.f) {
             sf::RectangleShape f({W, H});
@@ -1140,7 +1142,7 @@ void Game::drawBossCutscene() {
         int num = m_mode == Mode::BossRush ? m_wave : std::max(1, m_wave / 5);
         text("BOSS " + std::to_string(num) + (b.name.find(" MK") != std::string::npos ? "  -  ENRAGED REMATCH" : ""), {cx + 8.f, cy + 14.f}, 10, util::alpha(card.col, 255), 0.f, 2.f);
         float jitter = t < 1.6f ? frand(-4.f, 4.f) : 0.f;
-        text(b.name, {cx + 6.f + jitter, cy + 54.f}, 40, sf::Color::White, 0.f, 4.f);
+        text(b.name, {cx + 6.f + jitter, cy + 54.f}, b.name.size() > 18 ? 34 : 40, sf::Color::White, 0.f, 4.f);
         size_t n = static_cast<size_t>(std::max(0.f, (t - 1.8f) * 30.f));   // typewriter tagline
         std::string tag = std::string(card.tagline).substr(0, std::min(n, std::strlen(card.tagline)));
         text(tag, {cx + 8.f, cy + 100.f}, 12, sf::Color(230, 230, 240), 0.f, 2.f);

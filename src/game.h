@@ -204,6 +204,7 @@ struct Ship {
     sf::Vector2f laserEnd;
     float droneFire = 0.f;
     float tractorCd = 0.f;
+    float stunT = 0.f;       // stunned by Solaris's flare: no controls
     float extraGunT = 0.f;   // REAR GUNNER / SIDE CANNONS pace
 };
 
@@ -296,7 +297,7 @@ private:
     // player
     Input readInput(int p);
     Input botInput(int p);
-    void updateShip(int p, float dt, const Input& in);
+    void updateShip(int p, float dt, const Input& inRaw);
     void fire(int p);
     void spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::Color col, float life, float r = 3.f, float dmg = 1.f, int pierce = 0);
     void killShip(int p);
@@ -516,6 +517,9 @@ private:
     static constexpr float ANTI_CHANCE = 0.0025f;   // 1 box in 400, rarer than GOD MODE
     void detonateAntimatter(sf::Vector2f at);
     void drawAntimatter(sf::RenderTarget& rt);
+    void drawBlind(sf::RenderTarget& rt);
+    void solarFlare();
+    float m_blindT = 0.f;      // SOLARIS solar flare white-out (counts down from BLIND_TIME)
     std::vector<Ufo> m_ufos;
     std::vector<Pickup> m_pickups;
     std::vector<Particle> m_parts;
