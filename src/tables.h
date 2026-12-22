@@ -52,7 +52,7 @@ inline const Shout SHOUTS[] = {
 
 // ------------------------------------------------------------------ hangar
 // Permanent upgrades, bought with shards in the Hangar.
-enum class Upg { Hull, BombBay, Thrusters, Trigger, PowerCell, Magnet, Core, DashCoils, AutoShield, GhostPower, GhostTime, GhostBeacon, COUNT };
+enum class Upg { Hull, BombBay, Thrusters, Trigger, PowerCell, Magnet, Core, DashCoils, AutoShield, GhostPower, GhostTime, GhostBeacon, Tractor, COUNT };
 struct UpgInfo { const char* name; const char* desc; int maxLevel; int cost[3]; };
 inline const UpgInfo UPGRADES[] = {
     {"HULL PLATING", "+1 STARTING LIFE PER LEVEL", 3, {150, 400, 900}},
@@ -67,6 +67,7 @@ inline const UpgInfo UPGRADES[] = {
     {"WINGMAN FIREPOWER", "GHOST WINGMAN HITS 25% HARDER (ARCADE)", 3, {200, 450, 900}},
     {"WINGMAN SHIFTS", "GHOST WINGMAN STAYS 10S LONGER (ARCADE)", 3, {150, 350, 700}},
     {"WINGMAN BEACON", "LOOT BOXES PICK THE WINGMAN MORE (ARCADE)", 2, {250, 600, 0}},
+    {"TRACTOR BEAM", "GRAB A ROCK, SWING IT, FLING IT AT THE BIGGEST", 3, {500, 900, 1600}},
 };
 
 // Cosmetic ship skins.
@@ -185,9 +186,9 @@ inline const char* TIER_NAMES[] = {"AMMO - THIS RUN", "SHIP - THIS RUN", "SPECIA
 
 // ------------------------------------------------------------------ controls
 // Every action can be bound to one keyboard key and one gamepad input (see Settings > Controls).
-enum class Act { Thrust, Left, Right, Fire, Dash, Bomb, Overdrive, Hyper, Pause, COUNT };
+enum class Act { Thrust, Left, Right, Fire, Dash, Bomb, Overdrive, Hyper, Pause, Tractor, COUNT };
 constexpr int ACT_COUNT = static_cast<int>(Act::COUNT);
-inline const char* ACT_NAMES[] = {"THRUST", "TURN LEFT", "TURN RIGHT", "FIRE", "DASH", "BOMB", "OVERDRIVE", "HYPERSPACE", "PAUSE"};
+inline const char* ACT_NAMES[] = {"THRUST", "TURN LEFT", "TURN RIGHT", "FIRE", "DASH", "BOMB", "OVERDRIVE", "HYPERSPACE", "PAUSE", "TRACTOR BEAM"};
 // Gamepad inputs by position, so one binding works on PlayStation and Xbox pads alike.
 enum PadIn { PAD_SOUTH, PAD_EAST, PAD_WEST, PAD_NORTH, PAD_LB, PAD_RB, PAD_LT, PAD_RT, PAD_BACK, PAD_START,
              PAD_LS, PAD_RS, PAD_DUP, PAD_DDOWN, PAD_DLEFT, PAD_DRIGHT, PAD_IN_COUNT };

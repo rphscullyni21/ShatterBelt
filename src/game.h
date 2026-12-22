@@ -170,9 +170,13 @@ struct Ship {
     bool laserOn = false;
     sf::Vector2f laserEnd;
     float droneFire = 0.f;
+    float tractorCd = 0.f;
 };
 
-struct Edges { bool dash = false, bomb = false, od = false, hyper = false; };   // per-player button presses
+// TRACTOR BEAM (Hangar upgrade): a grabbed rock swings round the ship, then flies at the biggest target.
+struct Tractor { bool active = false, thrown = false; Rock rk; float t = 0.f, ang = 0.f; sf::Vector2f vel; };
+
+struct Edges { bool dash = false, bomb = false, od = false, hyper = false, tractor = false; };   // per-player button presses
 
 enum class Mode { Arcade, BossRush, Daily, COUNT };
 
@@ -201,7 +205,7 @@ struct Hit { sf::FloatRect r; int id; };
 struct Input {
     bool left = false, right = false, thrust = false, fire = false;
     bool aim = false; float aimAngle = 0.f;   // mouse crosshair steering
-    bool dash = false, bomb = false, overdrive = false, hyper = false;   // edge-triggered
+    bool dash = false, bomb = false, overdrive = false, hyper = false, tractor = false;   // edge-triggered
 };
 
 struct HighScore { std::string name; long score; int wave; };
@@ -426,6 +430,13 @@ private:
     std::vector<LootBox> m_loot;
     std::vector<Prize> m_prizes;
     float m_lootT = 40.f;      // time until the next loot box may appear
+    std::array<Tractor, 2> m_tractor;
+    static float tractorCooldown(int level) { return level >= 3 ? 4.5f : level == 2 ? 6.5f : 9.f; }
+    void tractorGrab(int p);
+    void updateTractor(int p, float dt);
+    void tractorImpact(int p, Rock* hit);
+    void drawTractors();
+    std::optional<sf::Vector2f> tractorTarget(sf::Vector2f from) const;
     std::vector<Shell> m_shells;
     std::vector<Bolt> m_bolts;
     std::vector<Flame> m_flames;

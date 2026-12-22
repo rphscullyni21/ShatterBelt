@@ -716,6 +716,7 @@ void Game::drawWorld() {
     }
 
     drawEvolutions();
+    drawTractors();
 
     // ---- bomb shockwave
     if (m_bombWave >= 0.f) {
@@ -928,24 +929,28 @@ void Game::drawHud() {
 void Game::drawHotbar() {
     if (m_demo) return;
     const Ship& s = m_ships[0];
-    const float w = 176.f, h = 48.f, gap = 8.f, x0 = (W - (5 * w + 4 * gap)) / 2.f, y = H - 60.f;
+    const int tractorLvl = up(Upg::Tractor);
+    const int nSlots = tractorLvl > 0 ? 6 : 5;
+    const float w = nSlots == 6 ? 150.f : 176.f, h = 48.f, gap = 8.f, x0 = (W - (nSlots * w + (nSlots - 1) * gap)) / 2.f, y = H - 60.f;
     bool worm = m_save.wormhole >= 1;
     float dashMax = DASH_COOLDOWN * (1.f - 0.25f * up(Upg::DashCoils)) * m_perks.dashCd;
     float hyperMax = worm ? (m_save.wormhole >= 2 ? 2.5f : 4.f) : HYPER_COOLDOWN;
     struct Slot { std::string name, info; float fill; bool ready; sf::Color col; Act act; };
     sf::Color rainbow = hsv(m_time * 400.f, 0.7f, 1.f);
-    Slot slots[5] = {
+    Slot slots[6] = {
         {"FIRE", m_weapon == Weapon::Blaster && hasEvo(Evo::Railstorm) ? "RAILSTORM" : WEAPON_NAMES[static_cast<int>(m_weapon)], m_weapon != Weapon::Blaster && m_weaponT > 0.f ? m_weaponT / (WEAPON_TIME * m_perks.powerTime) : 1.f, true,
          m_weapon == Weapon::Chaos ? rainbow : m_weapon == Weapon::Blaster && hasEvo(Evo::Railstorm) ? EVOS[0].col : sf::Color(255, 220, 120), Act::Fire},
         {hasEvo(Evo::CometDrive) ? "COMET" : "DASH", s.dashCd > 0.f ? "RECHARGING" : "READY", 1.f - s.dashCd / std::max(0.01f, dashMax), s.dashCd <= 0.f, sf::Color(120, 200, 255), Act::Dash},
         {"BOMB", "x" + std::to_string(m_bombs), m_bombs > 0 ? 1.f : 0.f, m_bombs > 0, sf::Color(255, 130, 60), Act::Bomb},
         {"OVERDRIVE", m_odT > 0.f ? "ACTIVE!!" : m_meter >= 1.f ? "READY!" : std::to_string(static_cast<int>(m_meter * 100.f)) + "%",
          m_odT > 0.f ? m_odT / OVERDRIVE_TIME : m_meter, m_meter >= 1.f || m_odT > 0.f, m_meter >= 1.f || m_odT > 0.f ? rainbow : sf::Color(255, 180, 40), Act::Overdrive},
-        {worm ? "WORMHOLE" : "HYPERSPACE", s.hyperCd > 0.f ? "RECHARGING" : "READY", 1.f - s.hyperCd / std::max(0.01f, hyperMax), s.hyperCd <= 0.f,
+        {worm ? "WORMHOLE" : nSlots == 6 ? "HYPER" : "HYPERSPACE", s.hyperCd > 0.f ? "RECHARGING" : "READY", 1.f - s.hyperCd / std::max(0.01f, hyperMax), s.hyperCd <= 0.f,
          worm ? sf::Color(200, 140, 255) : sf::Color(150, 220, 255), Act::Hyper},
+        {"TRACTOR", m_tractor[0].active ? "HOLDING" : s.tractorCd > 0.f ? "RECHARGING" : "READY",
+         1.f - s.tractorCd / tractorCooldown(std::max(1, tractorLvl)), s.tractorCd <= 0.f && !m_tractor[0].active, sf::Color(140, 255, 200), Act::Tractor},
     };
     gfx::VA va{sf::PrimitiveType::Triangles};
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < nSlots; i++) {
         const Slot& sl = slots[i];
         sf::Vector2f p{x0 + i * (w + gap), y};
         gfx::rect(va, p - sf::Vector2f{2, 2}, {w + 4.f, h + 4.f}, sl.ready ? util::alpha(sl.col, 200) : sf::Color(60, 60, 80, 200));
@@ -956,7 +961,7 @@ void Game::drawHotbar() {
         gfx::rect(va, {p.x + w - kw - 4.f, p.y + 4.f}, {kw, 16.f}, sf::Color(230, 230, 240));
     }
     m_scene.draw(va);
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < nSlots; i++) {
         const Slot& sl = slots[i];
         sf::Vector2f p{x0 + i * (w + gap), y};
         std::string key = bindLabel(sl.act);

@@ -116,7 +116,7 @@ void Game::newRun(bool demo) {
     m_levelSeen = m_levelBefore;
     m_perks = RunPerks{};
     if (m_opt.evo >= 0 && m_opt.evo < EVO_COUNT) { m_perks.evos = 1u << m_opt.evo; m_evoShow = m_opt.evo; }
-    m_shells.clear(); m_bolts.clear(); m_flames.clear(); m_mortarT = 2.f; m_zapT = 0.f; m_evoT = m_evoShow >= 0 && m_opt.evo >= 0 ? 3.2f : 0.f;
+    m_tractor = {}; m_shells.clear(); m_bolts.clear(); m_flames.clear(); m_mortarT = 2.f; m_zapT = 0.f; m_evoT = m_evoShow >= 0 && m_opt.evo >= 0 ? 3.2f : 0.f;
     m_replay.clear(); m_recT = 0.f; m_replaySel = 0;
     m_loot.clear(); m_prizes.clear(); m_lootT = m_opt.prize >= 0 ? 2.f : frand(30.f, 50.f); m_godT = 0.f; m_godUsed = false; m_antiT = 0.f; m_antiUsed = false; m_ghostT = 0.f;
     m_ships[GHOST] = Ship{}; m_ships[GHOST].alive = false; m_ships[GHOST].active = false;
@@ -332,6 +332,7 @@ void Game::onKey(sf::Keyboard::Key k) {
             if (keyIs(k, Act::Bomb)) e1.bomb = true;
             if (keyIs(k, Act::Overdrive)) e1.od = true;
             if (keyIs(k, Act::Hyper)) e1.hyper = true;
+            if (keyIs(k, Act::Tractor)) e1.tractor = true;
             if (solo && !keyBound(k)) {
                 if (k == K::X || k == K::B) e1.bomb = true;
                 if (k == K::C || k == K::LControl) e1.od = true;
@@ -343,6 +344,7 @@ void Game::onKey(sf::Keyboard::Key k) {
                 if (k == K::Period || k == K::Numpad2) e2.bomb = true;
                 if (k == K::Comma || k == K::Numpad3) e2.od = true;
                 if (k == K::Down) e2.hyper = true;
+                if (k == K::Numpad4 || k == K::Apostrophe) e2.tractor = true;
             }
             break;
         }
@@ -486,7 +488,7 @@ void Game::updatePlaying(float dt) {
     for (int p = 0; p < m_nPlayers; p++) updateShip(p, dt, ins[p]);
     if (m_ghostT > 0.f) {   // ghost wingman: flown by the autopilot, can't die, never spends bombs
         Input gi = botInput(GHOST);
-        gi.bomb = gi.overdrive = gi.hyper = false;
+        gi.bomb = gi.overdrive = gi.hyper = gi.tractor = false;
         m_ships[GHOST].invuln = 999.f;
         m_firingGhost = true;
         updateShip(GHOST, dt, gi);
@@ -500,6 +502,7 @@ void Game::updatePlaying(float dt) {
     updateWorld(dt, wdt);
     collisions();
     updateEvolutions(dt);
+    for (int p = 0; p < m_nPlayers; p++) updateTractor(p, dt);
     if (!m_demo && anyAlive() && m_antiT <= 0.f && pilotLevel() > m_levelSeen) { openLevelUp(); return; }
 
     // ---- timers
@@ -622,7 +625,7 @@ Input Game::readInput(int p) {
         in.fire |= padDown(j, m_set.pads[static_cast<int>(Act::Fire)]);
     }
     const Edges& e = m_edges[p];
-    in.dash = e.dash; in.bomb = e.bomb; in.overdrive = e.od; in.hyper = e.hyper;
+    in.dash = e.dash; in.bomb = e.bomb; in.overdrive = e.od; in.hyper = e.hyper; in.tractor = e.tractor;
     return in;
 }
 
@@ -674,6 +677,7 @@ Input Game::botInput(int p) {
     in.bomb = close >= 5 && m_bombs > 0;
     in.overdrive = m_meter >= 1.f;
     in.hyper = danger && s.dashCd > 0.f && s.hyperCd <= 0.f && chance(0.3f);
+    in.tractor = p != GHOST && up(Upg::Tractor) > 0 && s.tractorCd <= 0.f && m_rocks.size() >= 2 && chance(0.05f);
     return in;
 }
 
@@ -717,6 +721,7 @@ void Game::updateShip(int p, float dt, const Input& in) {
     s.dashCd = std::max(0.f, s.dashCd - dt);
     s.dashT = std::max(0.f, s.dashT - dt);
     s.hyperCd = std::max(0.f, s.hyperCd - dt);
+    s.tractorCd = std::max(0.f, s.tractorCd - dt);
     s.fireCd -= dt;
 
     float targetR = SHIP_RADIUS * (m_megaT > 0.f ? 3.f : 1.f);
@@ -828,6 +833,7 @@ void Game::updateShip(int p, float dt, const Input& in) {
         }
     }
 
+    if (in.tractor && p < 2) tractorGrab(p);
     if (in.bomb && m_bombs > 0) useBomb(p);
     if (in.overdrive && m_meter >= 1.f && !od) startOverdrive(p);
 }

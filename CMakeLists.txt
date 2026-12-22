@@ -23,7 +23,7 @@ if(NOT SFML_FOUND)
 endif()
 
 set(SHATTERBELT_SOURCES
-    src/main.cpp src/game.cpp src/render.cpp src/meta.cpp src/replay.cpp src/evolve.cpp src/audio.cpp)
+    src/main.cpp src/game.cpp src/render.cpp src/meta.cpp src/replay.cpp src/evolve.cpp src/tractor.cpp src/audio.cpp)
 if(WIN32)
     list(APPEND SHATTERBELT_SOURCES packaging/shatterbelt.rc)   # gives the .exe its icon
 endif()

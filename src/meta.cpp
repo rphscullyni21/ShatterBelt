@@ -97,6 +97,7 @@ void Game::onPadLogical(unsigned j, int in) {
         if (is(Act::Bomb)) e.bomb = true;
         if (is(Act::Overdrive)) e.od = true;
         if (is(Act::Hyper)) e.hyper = true;
+        if (is(Act::Tractor)) e.tractor = true;
         return;
     }
     if (in >= PAD_DUP) return;   // d-pad already drives menus through onPadMove
@@ -199,8 +200,8 @@ std::string Game::bindLabel(Act a) const {
 
 void Game::defaultBindings() {
     using K = sf::Keyboard::Key;
-    const K keys[ACT_COUNT] = {K::W, K::A, K::D, K::Space, K::LShift, K::Q, K::E, K::S, K::P};
-    const int pads[ACT_COUNT] = {PAD_RT, PAD_DLEFT, PAD_DRIGHT, PAD_SOUTH, PAD_EAST, PAD_WEST, PAD_NORTH, PAD_LB, PAD_START};
+    const K keys[ACT_COUNT] = {K::W, K::A, K::D, K::Space, K::LShift, K::Q, K::E, K::S, K::P, K::F};
+    const int pads[ACT_COUNT] = {PAD_RT, PAD_DLEFT, PAD_DRIGHT, PAD_SOUTH, PAD_EAST, PAD_WEST, PAD_NORTH, PAD_LB, PAD_START, PAD_RB};
     for (int i = 0; i < ACT_COUNT; i++) { m_set.keys[i] = static_cast<int>(keys[i]); m_set.pads[i] = pads[i]; }
 }
 
@@ -769,7 +770,7 @@ void Game::drawControls() {
     gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 180));
     gfx::rect(m_top, {200.f, 110.f}, {W - 400.f, 530.f}, sf::Color(10, 10, 25, 230));
     gfx::rect(m_top, {200.f, 110.f}, {W - 400.f, 3.f}, hsv(m_time * 100.f + 200.f, 0.7f, 1.f));
-    const float top = 170.f, rowH = 38.f, colX[2] = {700.f, 920.f};
+    const float top = 166.f, rowH = 34.f, colX[2] = {700.f, 920.f};
     for (int i = 0; i < ACT_COUNT + 2; i++) {
         float y = top + i * rowH + (i >= ACT_COUNT ? 12.f : 0.f);
         bool sel = i == m_ctlSel;
@@ -782,7 +783,7 @@ void Game::drawControls() {
             }
         } else {
             if (sel) gfx::rect(m_top, {204.f, y - 17.f}, {W - 408.f, 34.f}, sf::Color(255, 140, 0, 50));
-            hit(sf::FloatRect({204.f, y - 17.f}, {W - 408.f, 34.f}), 800 + i * 2);
+            hit(sf::FloatRect({204.f, y - 15.f}, {W - 408.f, 30.f}), 800 + i * 2);
         }
     }
     m_scene.draw(m_top);
@@ -838,12 +839,13 @@ void Game::drawGuide() {
             "OVERDRIVE ...... " + both(Act::Overdrive) + "  (WHEN THE METER IS FULL)",
             "HYPERSPACE ..... " + both(Act::Hyper) + (m_save.wormhole ? "  (WORMHOLE JUMP)" : "  (RANDOM TELEPORT)"),
             "PAUSE .......... " + both(Act::Pause) + " OR ESC",
+            "TRACTOR BEAM ... " + both(Act::Tractor) + (up(Upg::Tractor) ? "  (GRAB + FLING A ROCK)" : "  (BUY IT IN THE HANGAR)"),
             "",
             "CO-OP PLAYER 2: ARROWS FLY, R-CTRL FIRE, R-SHIFT DASH, . BOMB, , OVERDRIVE, DOWN HYPER",
             "CHAIN KILLS FOR COMBOS UP TO x16. BOSS EVERY 5TH WAVE.",
             "LEVEL UP TO PICK PERKS. SHOOT LOOT BOXES FOR RANDOM GOODIES (AND MAYBE GOD MODE).",
         };
-        for (size_t i = 0; i < lines.size(); i++) text(lines[i], {200.f, 160.f + i * 38.f}, 10, sf::Color(220, 220, 230), 0.f);
+        for (size_t i = 0; i < lines.size(); i++) text(lines[i], {200.f, 156.f + i * 34.f}, 10, sf::Color(220, 220, 230), 0.f);
     } else if (m_guidePage == 3) {
         text("MAX OUT BOTH PERKS OF A PAIR IN ONE RUN (LEVEL-UP POP-UP) AND THEY FUSE:", {W / 2, 150.f}, 10, sf::Color(255, 200, 60), 0.5f);
         for (int i = 0; i < EVO_COUNT; i++) {

@@ -58,6 +58,7 @@ Keyboard, mouse and gamepad all work. Every menu can be clicked with the mouse.
 | E / C | Triangle | Y | OVERDRIVE (when the meter is full) |
 | S / ↓ | L1 | LB | Hyperspace (or the Wormhole once you buy it) |
 | P / Esc | Options | Menu (Start) | Pause |
+| F | R1 | RB | Tractor Beam (once you buy it in the Hangar) |
 | F2 / F11 / M | | | CRT filter / fullscreen / mute |
 
 **Mouse**: a crosshair follows the cursor and the ship turns to face it. Left click fires, right
@@ -80,6 +81,7 @@ defaults row. PS4/PS5 and Xbox pads are detected and get their own layouts, on W
 | Bomb | Q | . or Numpad 2 |
 | Overdrive | E | , or Numpad 3 |
 | Hyperspace | S | ↓ |
+| Tractor Beam | F | Numpad 4 or ' |
 
 With one gamepad plugged in, it controls Player 2 (Player 1 keeps the keyboard). With two
 pads, the first is Player 1 and the second is Player 2. In co-op you share lives (you get one
@@ -149,6 +151,13 @@ swirling portals at both ends, a "WORMHOLE!" callout and its own sound. Coming o
 sends a blast that shatters small rocks, cracks big ones, hurts saucers and bosses and wipes out
 enemy bullets. You're invincible for a moment after you come out. 4 second recharge.
 **Mk II** makes the blast bigger and harder and the recharge 2.5 seconds.
+
+### Tractor beam
+Buy it in the Hangar (500 / 900 / 1600 shards for its three levels), then press F, R1 or RB. The ship
+locks onto the nearest rock (never the biggest one, since that's the target), swings it around once,
+and flings it. No aiming: the thrown rock homes in on the biggest rock on screen, or the boss if
+there is one, or a saucer if it's the last rock. On impact it smashes the target, blasts anything
+nearby, and pays out the points for both rocks. It gets its own slot on the weapon bar.
 
 ### Weapon evolutions
 Perks from the level-up pop-up now have levels (ammo perks go to 3, Afterburners and Quick Dash
@@ -282,6 +291,7 @@ Shards are saved between runs (in `shatterbelt_save.txt`), and you spend them in
 | Wingman Firepower | ghost wingman hits 25% harder (Arcade only) | 3 |
 | Wingman Shifts | ghost wingman stays 10 seconds longer (Arcade only) | 3 |
 | Wingman Beacon | ghost wingman shows up more often in loot boxes (Arcade only) | 2 |
+| Tractor Beam | grab a nearby rock, swing it round, and fling it at the biggest rock (or the boss). Recharges in 9 / 6.5 / 4.5 s | 3 |
 
 **Ship skins** (cosmetic): Standard Issue, The Original (the CS 162 white circle with the red
 line, for old times' sake), Crimson Ace, Stealth, Neon Runner, Gold Plated, Prism (rainbow),
