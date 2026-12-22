@@ -150,6 +150,22 @@ sends a blast that shatters small rocks, cracks big ones, hurts saucers and boss
 enemy bullets. You're invincible for a moment after you come out. 4 second recharge.
 **Mk II** makes the blast bigger and harder and the recharge 2.5 seconds.
 
+### Weapon evolutions
+Perks from the level-up pop-up now have levels (ammo perks go to 3, Afterburners and Quick Dash
+to 2, Wave Shield to 1). Max out both perks of a pair in one run and they fuse into an evolved
+weapon for the rest of that run. Each perk card shows its level and which evolution it feeds, and
+perks that are halfway to an evolution show up more often.
+
+| Evolution | Recipe | What it does |
+|---|---|---|
+| Railstorm | Heavy Rounds 3/3 + Overclock 3/3 | Your gun fires rapid rail slugs that pierce every rock in line (not bosses) |
+| Cluster Mortar | Bomb Hoarder 3/3 + Long Fuse 3/3 | Every 1.6 s it lobs a shell at the biggest rock (or the boss); it bursts into 8 mini bombs |
+| Storm Crown | Combo Fuse 3/3 + Wave Shield 1/1 | 3 orbs circle your ship and chain lightning to nearby rocks; the chain grows with your combo |
+| Comet Drive | Afterburners 2/2 + Quick Dash 2/2 | Your dash lasts longer, smashes through anything, and leaves a fire trail that burns rocks |
+
+The concept art is in [packaging/weapon-evolutions.png](packaging/weapon-evolutions.png), and
+Settings > Guide > Evolutions lists the recipes in game.
+
 ### Boss cutscenes
 Every boss gets a short in-engine cutscene when it arrives: letterbox bars, a warning sweep, the
 camera pushing in on the boss as it enters, and a name card with its own tagline. Press Enter
@@ -318,6 +334,7 @@ to the `.exe` too (including `sfml-audio-3.dll`, which the original didn't need)
 `--players 2` (co-op), `--level N` (start at pilot level N), `--mode 0|1|2` (arcade, boss rush, daily), `--bot` (a real run flown by
 the autopilot, so saves and achievements count), `--screen settings|achievements`,
 `--prize N` (the first loot box opens early with prize N: 6 god mode, 7 wingman, 8 antimatter bomb),
+`--evo N` (start with evolution N: 0 Railstorm, 1 Cluster Mortar, 2 Storm Crown, 3 Comet Drive),
 `--end-after S` (end the run after S seconds, to test game over and the replay).
 
 ---
@@ -335,9 +352,13 @@ src/
   render.cpp    world, HUD, menus, bloom + CRT post-processing
   meta.cpp      gamepad layouts + button map, mouse menus, modes, achievements, settings, save file
   replay.cpp    instant replay recording and the GIF encoder
+  evolve.cpp    weapon evolutions (cluster mortar, storm crown, comet trail, the fusion banner)
+packaging/
+  shatterbelt.ico / .rc    the Windows .exe icon (icon_1024.png is the full-size art)
   main.cpp      command line + startup
 assets/
   PressStart2P-Regular.ttf  (OFL, see OFL.txt)
+  icon.png                  window and taskbar icon
 ```
 
 ## What changed from the original under the hood

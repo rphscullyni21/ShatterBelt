@@ -22,8 +22,12 @@ if(NOT SFML_FOUND)
     FetchContent_MakeAvailable(SFML)
 endif()
 
-add_executable(shatterbelt
-    src/main.cpp src/game.cpp src/render.cpp src/meta.cpp src/replay.cpp src/audio.cpp)
+set(SHATTERBELT_SOURCES
+    src/main.cpp src/game.cpp src/render.cpp src/meta.cpp src/replay.cpp src/evolve.cpp src/audio.cpp)
+if(WIN32)
+    list(APPEND SHATTERBELT_SOURCES packaging/shatterbelt.rc)   # gives the .exe its icon
+endif()
+add_executable(shatterbelt ${SHATTERBELT_SOURCES})
 target_link_libraries(shatterbelt PRIVATE SFML::Graphics SFML::Audio)
 if(MSVC)
     target_compile_options(shatterbelt PRIVATE /W3)

@@ -270,7 +270,7 @@ void Game::render() {
 
     switch (m_state) {
         case State::Title: drawTitle(); break;
-        case State::Playing: drawHud(); drawCrosshair(); break;
+        case State::Playing: drawHud(); drawEvoBanner(); drawCrosshair(); break;
         case State::Paused: {
             drawHud();
             gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 160));
@@ -702,11 +702,20 @@ void Game::drawWorld() {
                 gfx::circle(m_fx, b.pos, b.r, sf::Color(255, 220, 255), 10);
                 break;
             default:
+                if (b.pierce >= 50) {   // RAILSTORM slug: a long cyan beam with a white-hot core
+                    sf::Vector2f tail = b.pos - b.vel * 0.07f;
+                    gfx::line(m_fx, tail, b.pos, 9.f, sf::Color(40, 160, 255, 0), sf::Color(60, 190, 255, 140));
+                    gfx::line(m_fx, tail, b.pos, 3.f, sf::Color(150, 240, 255, 0), sf::Color(235, 250, 255));
+                    gfx::glow(m_fx, b.pos, 16.f, sf::Color(120, 220, 255, 150), 12);
+                    break;
+                }
                 gfx::glow(m_fx, b.pos, b.r * 4.f, util::alpha(b.col, 110), 12);
                 gfx::line(m_fx, b.pos - b.vel * 0.03f, b.pos, b.r * 1.6f, util::alpha(b.col, 0), b.col);
                 gfx::circle(m_fx, b.pos, b.r, mix(b.col, sf::Color::White, 0.6f), 10);
         }
     }
+
+    drawEvolutions();
 
     // ---- bomb shockwave
     if (m_bombWave >= 0.f) {
@@ -926,9 +935,9 @@ void Game::drawHotbar() {
     struct Slot { std::string name, info; float fill; bool ready; sf::Color col; Act act; };
     sf::Color rainbow = hsv(m_time * 400.f, 0.7f, 1.f);
     Slot slots[5] = {
-        {"FIRE", WEAPON_NAMES[static_cast<int>(m_weapon)], m_weapon != Weapon::Blaster && m_weaponT > 0.f ? m_weaponT / (WEAPON_TIME * m_perks.powerTime) : 1.f, true,
-         m_weapon == Weapon::Chaos ? rainbow : sf::Color(255, 220, 120), Act::Fire},
-        {"DASH", s.dashCd > 0.f ? "RECHARGING" : "READY", 1.f - s.dashCd / std::max(0.01f, dashMax), s.dashCd <= 0.f, sf::Color(120, 200, 255), Act::Dash},
+        {"FIRE", m_weapon == Weapon::Blaster && hasEvo(Evo::Railstorm) ? "RAILSTORM" : WEAPON_NAMES[static_cast<int>(m_weapon)], m_weapon != Weapon::Blaster && m_weaponT > 0.f ? m_weaponT / (WEAPON_TIME * m_perks.powerTime) : 1.f, true,
+         m_weapon == Weapon::Chaos ? rainbow : m_weapon == Weapon::Blaster && hasEvo(Evo::Railstorm) ? EVOS[0].col : sf::Color(255, 220, 120), Act::Fire},
+        {hasEvo(Evo::CometDrive) ? "COMET" : "DASH", s.dashCd > 0.f ? "RECHARGING" : "READY", 1.f - s.dashCd / std::max(0.01f, dashMax), s.dashCd <= 0.f, sf::Color(120, 200, 255), Act::Dash},
         {"BOMB", "x" + std::to_string(m_bombs), m_bombs > 0 ? 1.f : 0.f, m_bombs > 0, sf::Color(255, 130, 60), Act::Bomb},
         {"OVERDRIVE", m_odT > 0.f ? "ACTIVE!!" : m_meter >= 1.f ? "READY!" : std::to_string(static_cast<int>(m_meter * 100.f)) + "%",
          m_odT > 0.f ? m_odT / OVERDRIVE_TIME : m_meter, m_meter >= 1.f || m_odT > 0.f, m_meter >= 1.f || m_odT > 0.f ? rainbow : sf::Color(255, 180, 40), Act::Overdrive},

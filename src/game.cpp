@@ -18,6 +18,7 @@ using namespace util;
 
 Game::Game(const Options& opt) : m_opt(opt) {
     m_window.create(sf::VideoMode({static_cast<unsigned>(W), static_cast<unsigned>(H)}), GAME_TITLE);
+    setWindowIcon();
     m_window.setVerticalSyncEnabled(true);
     m_window.setFramerateLimit(m_opt.shotDir.empty() ? 144 : 0);
     m_window.setKeyRepeatEnabled(false);
@@ -114,6 +115,8 @@ void Game::newRun(bool demo) {
     m_levelBefore = pilotLevel();
     m_levelSeen = m_levelBefore;
     m_perks = RunPerks{};
+    if (m_opt.evo >= 0 && m_opt.evo < EVO_COUNT) { m_perks.evos = 1u << m_opt.evo; m_evoShow = m_opt.evo; }
+    m_shells.clear(); m_bolts.clear(); m_flames.clear(); m_mortarT = 2.f; m_zapT = 0.f; m_evoT = m_evoShow >= 0 && m_opt.evo >= 0 ? 3.2f : 0.f;
     m_replay.clear(); m_recT = 0.f; m_replaySel = 0;
     m_loot.clear(); m_prizes.clear(); m_lootT = m_opt.prize >= 0 ? 2.f : frand(30.f, 50.f); m_godT = 0.f; m_godUsed = false; m_antiT = 0.f; m_antiUsed = false; m_ghostT = 0.f;
     m_ships[GHOST] = Ship{}; m_ships[GHOST].alive = false; m_ships[GHOST].active = false;
@@ -304,7 +307,7 @@ void Game::onKey(sf::Keyboard::Key k) {
             if (k == K::Space) { if (m_replaySel == 0) saveReplayGif(); else replayKey(K::Escape); }
             break;
         case State::Guide:
-            if (left || right) { m_guidePage = (m_guidePage + (right ? 1 : 2)) % 3; m_audio.play(Sfx::Select, 50.f); }
+            if (left || right) { m_guidePage = (m_guidePage + (right ? 1 : 3)) % 4; m_audio.play(Sfx::Select, 50.f); }
             else if (k == K::Escape || k == K::Backspace || ok) { m_state = State::Settings; m_audio.play(Sfx::Select, 50.f); }
             break;
         case State::Playing: {
@@ -496,6 +499,7 @@ void Game::updatePlaying(float dt) {
     }
     updateWorld(dt, wdt);
     collisions();
+    updateEvolutions(dt);
     if (!m_demo && anyAlive() && m_antiT <= 0.f && pilotLevel() > m_levelSeen) { openLevelUp(); return; }
 
     // ---- timers
@@ -741,12 +745,18 @@ void Game::updateShip(int p, float dt, const Input& in) {
 
     if (in.dash && s.dashCd <= 0.f) {
         s.vel = dir(s.angle) * DASH_SPEED;
-        s.dashT = 0.24f;
+        bool comet = hasEvo(Evo::CometDrive) && p != GHOST;
+        s.dashT = comet ? 0.42f : 0.24f;
+        if (comet) { s.vel *= 1.25f; m_audio.play(Sfx::ExplodeM, 60.f, 1.4f); }
         s.dashCd = DASH_COOLDOWN * (1.f - 0.25f * up(Upg::DashCoils)) * m_perks.dashCd;
         m_audio.play(Sfx::Dash, 80.f, frand(0.9f, 1.1f));
         shake(0.15f);
     }
-    if (s.dashT > 0.f)   // afterimages
+    if (s.dashT > 0.f && hasEvo(Evo::CometDrive) && p != GHOST) {   // comet: blazing head + fire trail
+        m_flames.push_back({s.pos});
+        for (int i = 0; i < 3; i++)
+            m_parts.push_back({s.pos + randDir() * 10.f, -s.vel * 0.15f + randDir() * 60.f, 0.5f, 0.5f, frand(4, 9), 0.3f, 0, 0, hsv(frand(10, 50), 0.9f, 1.f), PType::Glow});
+    } else if (s.dashT > 0.f)   // afterimages
         m_parts.push_back({s.pos, {0, 0}, 0.25f, 0.25f, s.r, 1.f, 0, 0, sf::Color(120, 200, 255, 160), PType::Smoke, true});
 
     if (in.hyper && s.hyperCd <= 0.f && m_save.wormhole >= 1) wormhole(p);
@@ -856,6 +866,13 @@ void Game::fire(int p) {
 
     switch (w) {
         case Weapon::Blaster:
+            if (hasEvo(Evo::Railstorm) && !m_firingGhost) {   // rail slugs: fast, rapid, pierce everything
+                spawnBullet(nose, inherit + dir(s.angle + frand(-1.5f, 1.5f)) * PHOTON_SPEED * 1.7f, BulletKind::Photon,
+                            sf::Color(150, 240, 255), PHOTON_LIFESPAN * 0.8f, 3.5f * big, 1.1f, 99);
+                s.fireCd = 0.085f;
+                m_audio.play(Sfx::Laser, 30.f, frand(1.6f, 1.9f));
+                break;
+            }
             photon(s.angle, col(sf::Color::Yellow), 1.f, 3.f * big);
             s.fireCd = 0.16f;
             m_audio.play(Sfx::Shoot, 55.f, frand(0.95f, 1.05f));
@@ -1962,7 +1979,8 @@ void Game::collisions() {
         for (auto& r : m_rocks) {
             if (r.dead) continue;
             float rr = r.r + b.r;
-            if (len2(b.pos - r.pos) < rr * rr) {
+            if (b.last != &r && len2(b.pos - r.pos) < rr * rr) {
+                b.last = &r;
                 sf::Vector2f n = norm(b.pos - r.pos);
                 if (b.kind != BulletKind::Orb) damageRock(r, b.dmg, b.pos - b.vel * 0.02f);
                 hitOnce(n);
@@ -1972,25 +1990,26 @@ void Game::collisions() {
         if (b.dead) continue;
         for (auto& u : m_ufos) {
             if (u.dead) continue;
-            if (len2(b.pos - u.pos) < 26.f * 26.f) { if (b.kind != BulletKind::Orb) damageUfo(u, b.dmg); hitOnce(norm(b.pos - u.pos)); break; }
+            if (b.last != &u && len2(b.pos - u.pos) < 26.f * 26.f) { b.last = &u; if (b.kind != BulletKind::Orb) damageUfo(u, b.dmg); hitOnce(norm(b.pos - u.pos)); break; }
         }
         if (b.dead || !m_boss) continue;
+        auto hitBoss = [&](sf::Vector2f n) { if (b.pierce >= 50) b.dead = true; else hitOnce(n); };   // rail slugs pierce rocks, not bosses
         Boss& bo = *m_boss;
         if (bo.kind == BossKind::Saucerzilla) {
             sf::Vector2f d = b.pos - bo.pos;
-            if ((d.x * d.x) / (150.f * 150.f) + (d.y * d.y) / (50.f * 50.f) < 1.f) { damageBoss(b.dmg, b.pos); hitOnce(norm(d)); }
+            if ((d.x * d.x) / (150.f * 150.f) + (d.y * d.y) / (50.f * 50.f) < 1.f) { damageBoss(b.dmg, b.pos); hitBoss(norm(d)); }
         } else if (bo.kind == BossKind::RockWorm) {
-            if (len(b.pos - bo.pos) < bo.r + b.r) { damageBoss(b.dmg, b.pos); hitOnce(norm(b.pos - bo.pos)); continue; }
+            if (len(b.pos - bo.pos) < bo.r + b.r) { damageBoss(b.dmg, b.pos); hitBoss(norm(b.pos - bo.pos)); continue; }
             for (auto& sg : bo.segs)
                 if (len(b.pos - sg.pos) < sg.r + b.r) {
                     if (bo.enter >= 1.f) { sg.hp -= b.dmg; sg.flash = 0.06f; }
                     sparks(b.pos, 4, sf::Color(200, 180, 150), 150, 0.25f);
-                    hitOnce(norm(b.pos - sg.pos));
+                    hitBoss(norm(b.pos - sg.pos));
                     break;
                 }
         } else if (len(b.pos - bo.pos) < bo.r * 0.95f + b.r) {
             damageBoss(b.dmg, b.pos);
-            hitOnce(norm(b.pos - bo.pos));
+            hitBoss(norm(b.pos - bo.pos));
         }
     }
 
@@ -2000,6 +2019,7 @@ void Game::collisions() {
 void Game::collideShip(int p, bool ram) {
     Ship& s = m_ships[p];
     if (!s.alive) return;
+    if (s.dashT > 0.f && hasEvo(Evo::CometDrive)) ram = true;   // the comet smashes through anything
 
     for (auto& r : m_rocks) {
         if (r.dead) continue;

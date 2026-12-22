@@ -40,6 +40,7 @@ struct Bullet {
     BulletKind kind = BulletKind::Photon;
     int pierce = 0;
     bool dead = false;
+    const void* last = nullptr;   // the last thing a piercing shot hit, so it only hits it once
 };
 
 struct Singularity { sf::Vector2f pos; float life, maxLife; };
@@ -106,7 +107,13 @@ struct SaveData {              // persists between runs
 struct RunPerks {   // bought from the level-up pop-up, reset every run
     float dmg = 1.f, fireRate = 1.f, powerTime = 1.f, thrust = 1.f, dashCd = 1.f, comboBonus = 0.f;
     bool bombDrops = false, waveShield = false;
+    std::array<int, PERK_COUNT> lv{};   // how many times each perk was bought this run
+    unsigned evos = 0;                  // bitmask of Evo
 };
+
+struct Shell { sf::Vector2f from, to; float t = 0.f, dur = 0.8f; };   // CLUSTER MORTAR round in flight
+struct Bolt { std::vector<sf::Vector2f> pts; float life = 0.18f; };   // STORM CROWN lightning, for drawing
+struct Flame { sf::Vector2f pos; float life = 1.6f; };               // COMET DRIVE burning trail
 
 struct Portal { sf::Vector2f pos; float life, maxLife; bool exit; };
 
@@ -217,6 +224,7 @@ struct Options {
     int mode = 0;
     bool bot = false;           // testing: a real run flown by the autopilot
     float endAfter = -1.f;      // testing: end the run after this many seconds
+    int evo = -1;               // testing: start the run with this evolution
     int prize = -1;             // testing: first loot box comes at once and holds this prize
     bool prizeTest = false;
     std::string screen;         // testing: "settings" or "achievements"
@@ -270,6 +278,7 @@ private:
     void drawSettings();
     void settingsKey(sf::Keyboard::Key k);
     void applySettings(bool window);
+    void setWindowIcon();
     void loadSettings();
     void saveSettings();
     void openSettings(State back);
@@ -417,6 +426,18 @@ private:
     std::vector<LootBox> m_loot;
     std::vector<Prize> m_prizes;
     float m_lootT = 40.f;      // time until the next loot box may appear
+    std::vector<Shell> m_shells;
+    std::vector<Bolt> m_bolts;
+    std::vector<Flame> m_flames;
+    float m_mortarT = 2.f, m_zapT = 0.f, m_crownAng = 0.f, m_evoT = 0.f;
+    int m_evoShow = -1;        // evolution banner being shown
+    bool hasEvo(Evo e) const { return (m_perks.evos >> static_cast<int>(e)) & 1u; }
+    void checkEvolutions();
+    void updateEvolutions(float dt);
+    void drawEvolutions();
+    void drawEvoBanner();
+    void miniBlast(sf::Vector2f pos, float radius, float dmg);
+    std::vector<sf::Vector2f> crownOrbs(int p) const;
     float m_godT = 0.f;        // GOD MODE timer
     bool m_godUsed = false;    // at most once per run
     float m_antiT = 0.f;       // ANTIMATTER BOMB white-out timer (counts down from ANTI_TIME)

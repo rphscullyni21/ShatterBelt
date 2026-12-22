@@ -259,7 +259,7 @@ void Game::activateHit(int id, bool click) {
         hover(m_replaySel, id - 910);
         if (click) { if (id == 910) saveReplayGif(); else onKey(K::Escape); }
     } else if (id == 890) {
-        if (click) { m_guidePage = (m_guidePage + 1) % 3; m_audio.play(Sfx::Select, 50.f); }
+        if (click) { m_guidePage = (m_guidePage + 1) % 4; m_audio.play(Sfx::Select, 50.f); }
     } else if (id == 899) {
         if (click) onKey(K::Escape);
     } else if (id >= 500 && id < 600) {
@@ -365,7 +365,7 @@ bool Game::perkAvailable(int i) const {
     if (pilotLevel() < pk.minLevel) return false;
     if (i == static_cast<int>(Perk::Wormhole)) return m_save.wormhole == 0;
     if (i == static_cast<int>(Perk::Wormhole2)) return m_save.wormhole == 1;
-    return true;
+    return m_perks.lv[i] < pk.maxLv;   // maxed perks stop showing up
 }
 
 // Three cards: one ammo perk, one ship perk, and a special (the wormhole) once you're high
@@ -378,13 +378,30 @@ void Game::openLevelUp() {
         (PERKS[i].tier == 0 ? ammo : PERKS[i].tier == 1 ? ship : special).push_back(i);
     }
     auto take = [](std::vector<int>& v) { int k = irand(0, static_cast<int>(v.size()) - 1); int r = v[k]; v.erase(v.begin() + k); return r; };
-    m_offer[0] = take(ammo);
-    m_offer[1] = take(ship);
+    // Perks one step from an evolution get offered more often, so a run can actually finish one.
+    auto nudge = [&](std::vector<int>& v) {
+        std::vector<int> close;
+        for (int i : v) {
+            int e = evoFor(static_cast<Perk>(i));
+            if (e < 0 || hasEvo(static_cast<Evo>(e))) continue;
+            int other = static_cast<int>(EVOS[e].a) == i ? static_cast<int>(EVOS[e].b) : static_cast<int>(EVOS[e].a);
+            if (m_perks.lv[i] > 0 || m_perks.lv[other] > 0) close.push_back(i);
+        }
+        if (!close.empty() && chance(0.5f)) { int pick = close[irand(0, static_cast<int>(close.size()) - 1)]; std::erase(v, pick); v.insert(v.begin(), pick); return pick; }
+        return -1;
+    };
+    if (ammo.empty()) ammo = ship;   // everything cheap is maxed: fall back to ship perks (extra life never maxes)
+    { int n = nudge(ammo); m_offer[0] = n >= 0 ? (std::erase(ammo, n), n) : take(ammo); }
+    std::erase(ship, m_offer[0]);
+    if (ship.empty()) ship.push_back(static_cast<int>(Perk::ExtraLife));
+    { int n = nudge(ship); m_offer[1] = n >= 0 ? (std::erase(ship, n), n) : take(ship); }
     if (!special.empty()) m_offer[2] = special.back();
     else {
         std::vector<int> rest = ammo;
         rest.insert(rest.end(), ship.begin(), ship.end());
-        m_offer[2] = take(rest);
+        std::erase(rest, m_offer[0]);
+        std::erase(rest, m_offer[1]);
+        m_offer[2] = rest.empty() ? static_cast<int>(Perk::ExtraLife) : take(rest);
     }
     m_state = State::LevelUp;
     m_luT = 0.f;
@@ -421,11 +438,13 @@ void Game::buyPerk(int card) {
         case Perk::Wormhole2: m_save.wormhole = 2; break;
         default: break;
     }
+    m_perks.lv[i]++;
     writeSave();
     m_audio.play(pk.tier == 2 ? Sfx::Wormhole : Sfx::Pickup, 90.f);
     shout(pk.name, pk.tier == 2 ? sf::Color(200, 140, 255) : pk.tier == 1 ? sf::Color(120, 230, 255) : sf::Color(255, 210, 80));
     m_state = State::Playing;
     for (auto& s : m_ships) s.invuln = std::max(s.invuln, 1.f);   // a breather after the menu
+    checkEvolutions();
 }
 
 void Game::levelUpKey(sf::Keyboard::Key k) {
@@ -473,7 +492,13 @@ void Game::drawLevelUp() {
         text(std::to_string(c + 1), p + sf::Vector2f{14.f, 17.f}, 10, sf::Color(200, 200, 220), 0.f);
         text(TIER_NAMES[pk.tier], {cx, p.y + 17.f}, 8, sf::Color::White, 0.5f);
         text(pk.name, {cx, p.y + 72.f}, 14, c == m_luSel ? sf::Color::White : sf::Color(210, 210, 225), 0.5f, 2.f);
-        text(pk.desc, {cx, p.y + 150.f}, 10, sf::Color(180, 180, 200), 0.5f);
+        text(pk.desc, {cx, p.y + 140.f}, 10, sf::Color(180, 180, 200), 0.5f);
+        if (pk.maxLv > 1 && pk.maxLv < 10)
+            text("LV " + std::to_string(m_perks.lv[m_offer[c]]) + " > " + std::to_string(m_perks.lv[m_offer[c]] + 1) + " / " + std::to_string(pk.maxLv), {cx, p.y + 196.f}, 8, sf::Color(230, 230, 240), 0.5f);
+        int e = evoFor(static_cast<Perk>(m_offer[c]));
+        if (e >= 0)
+            text(hasEvo(static_cast<Evo>(e)) ? std::string(EVOS[e].name) + " ONLINE" : std::string("FEEDS ") + EVOS[e].name,
+                 {cx, p.y + 216.f}, 8, EVOS[e].col, 0.5f);
         text(std::to_string(pk.cost) + " SHARDS", {cx, p.y + 250.f}, 12, afford ? sf::Color(150, 235, 255) : sf::Color(255, 90, 90), 0.5f, 2.f);
         if (!afford) text("CAN'T AFFORD", {cx, p.y + 272.f}, 8, sf::Color(255, 90, 90), 0.5f);
     }
@@ -536,11 +561,11 @@ void Game::drawAchievements() {
 
 namespace {
 enum Row { R_DISPLAY, R_RES, R_CRT, R_BLOOM, R_PARTICLES, R_FPS, R_MUSIC, R_SFX, R_BUTTONMAP, R_STEER, R_DEADZONE,
-           R_MOUSEAIM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_HOWTO, R_POWERUPS, R_STORY, R_WINGMAN, R_REPLAY, R_BACK };
+           R_MOUSEAIM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_WINGMAN, R_REPLAY, R_BACK };
 const char* ROW_NAMES[] = {"DISPLAY", "WINDOW SIZE", "CRT FILTER", "BLOOM GLOW", "PARTICLES", "SHOW FPS", "MUSIC VOLUME",
                            "SOUND VOLUME", "BUTTON MAP", "STEERING SPEED", "STICK DEADZONE", "MOUSE CROSSHAIR",
                            "COLOR BLIND FILTER", "SCREEN SHAKE", "SCREEN FLASHES", "COLOR FRINGING", "MOTION BLUR",
-                           "HOW TO PLAY", "POWER-UPS", "THE STORY", "GHOST WINGMAN", "INSTANT REPLAY", "BACK"};
+                           "HOW TO PLAY", "POWER-UPS", "THE STORY", "EVOLUTIONS", "GHOST WINGMAN", "INSTANT REPLAY", "BACK"};
 const char* ROW_TIPS[] = {"F11 ALSO TOGGLES FULLSCREEN", "ONLY USED IN WINDOWED MODE", "SCANLINES AND A CURVED-SCREEN GLOW. F2 TOGGLES",
                           "GLOW AROUND BRIGHT THINGS. TURN OFF IF THE GAME STUTTERS", "LOW = FEWER PARTICLES, FASTER ON OLD PCS",
                           "FRAMES PER SECOND IN THE CORNER", "", "", "CHANGE WHICH KEY OR CONTROLLER BUTTON DOES WHAT",
@@ -549,7 +574,7 @@ const char* ROW_TIPS[] = {"F11 ALSO TOGGLES FULLSCREEN", "ONLY USED IN WINDOWED 
                           "SHIFTS COLORS SO THEY ARE EASIER TO TELL APART", "HOW HARD THE SCREEN SHAKES ON EXPLOSIONS",
                           "OFF = SOFTER FLASHES ON BOMBS AND BOSS DEATHS (PHOTOSENSITIVITY)",
                           "THE RED/BLUE EDGE BLUR ON BIG HITS AND OVERDRIVE", "SMEARS FAST MOVEMENT. LOOKS COOL, SOME FIND IT HARD TO READ",
-                          "CONTROLS AND HOW THE GAME WORKS", "WHAT EVERY HEXAGON DOES", "HOW THE BELT CAME TO BE, AND THE MYTH OF THE SECOND BOMB",
+                          "CONTROLS AND HOW THE GAME WORKS", "WHAT EVERY HEXAGON DOES", "HOW THE BELT CAME TO BE, AND THE MYTH OF THE SECOND BOMB", "WHICH PERK PAIRS FUSE INTO EVOLVED WEAPONS",
                           "LOOT BOXES CAN CONTAIN A CPU SHIP THAT FIGHTS NEXT TO YOU FOR 30 SECONDS",
                           "KEEPS THE LAST 12 SECONDS SO YOU CAN WATCH AND SAVE THEM AS A GIF AFTER A RUN", ""};
 const char* TAB_NAMES[] = {"VIDEO", "AUDIO", "CONTROLS", "GAMEPLAY", "ACCESS.", "GUIDE"};
@@ -563,7 +588,7 @@ std::vector<int> Game::settingRows() const {
         case 2: return {R_BUTTONMAP, R_STEER, R_DEADZONE, R_MOUSEAIM, R_BACK};
         case 3: return {R_WINGMAN, R_REPLAY, R_BACK};
         case 4: return {R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_BACK};
-        default: return {R_HOWTO, R_POWERUPS, R_STORY, R_BACK};
+        default: return {R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_BACK};
     }
 }
 
@@ -596,7 +621,7 @@ std::string Game::settingValue(int row) const {
         case R_BLUR: return onoff(m_set.motionBlur);
         case R_WINGMAN: return onoff(m_set.wingman);
         case R_REPLAY: return onoff(m_set.replay);
-        case R_BUTTONMAP: case R_HOWTO: case R_POWERUPS: case R_STORY: return "OPEN >";
+        case R_BUTTONMAP: case R_HOWTO: case R_POWERUPS: case R_STORY: case R_EVOS: return "OPEN >";
         default: return "";
     }
 }
@@ -652,9 +677,9 @@ void Game::settingsKey(sf::Keyboard::Key k) {
             m_state = State::Controls; m_ctlSel = 0; m_ctlCol = m_padLast ? 1 : 0; m_capture = -1;
             m_audio.play(Sfx::Select, 50.f);
             return;
-        case R_HOWTO: case R_POWERUPS: case R_STORY:
+        case R_HOWTO: case R_POWERUPS: case R_STORY: case R_EVOS:
             if (!ok && !right) return;
-            m_state = State::Guide; m_guidePage = rows[m_setSel] == R_HOWTO ? 0 : rows[m_setSel] == R_POWERUPS ? 1 : 2;
+            m_state = State::Guide; m_guidePage = rows[m_setSel] == R_HOWTO ? 0 : rows[m_setSel] == R_POWERUPS ? 1 : rows[m_setSel] == R_STORY ? 2 : 3;
             m_audio.play(Sfx::Select, 50.f);
             return;
         default: if (ok) leave(); return;
@@ -701,7 +726,7 @@ void Game::drawSettings() {
         if (r == R_BACK) text("BACK", {W / 2, y}, 14, sel ? sf::Color(255, 140, 0) : c, 0.5f);
         else {
             text(ROW_NAMES[r], {240.f, y}, 12, c, 0.f);
-            bool arrows = sel && r != R_BUTTONMAP && r != R_HOWTO && r != R_POWERUPS && r != R_STORY && r != R_MUSIC && r != R_SFX;
+            bool arrows = sel && r != R_BUTTONMAP && r != R_HOWTO && r != R_POWERUPS && r != R_STORY && r != R_EVOS && r != R_MUSIC && r != R_SFX;
             text((arrows ? "< " : "") + settingValue(r) + (arrows ? " >" : ""), {W - 240.f, y}, 12, sf::Color(150, 235, 255), 1.f);
         }
         hit(sf::FloatRect({204.f, y - 21.f}, {W - 408.f, 42.f}), 400 + i);
@@ -801,7 +826,7 @@ void Game::drawGuide() {
         }
     m_scene.draw(m_top);
     m_top.clear();
-    static const char* GUIDE_TITLES[] = {"HOW TO PLAY", "POWER-UPS", "THE STORY"};
+    static const char* GUIDE_TITLES[] = {"HOW TO PLAY", "POWER-UPS", "THE STORY", "EVOLUTIONS"};
     text(GUIDE_TITLES[m_guidePage], {160.f, 64.f}, 28, sf::Color::White, 0.f, 3.f);
     if (m_guidePage == 0) {
         auto both = [&](Act a) { int i = static_cast<int>(a); return keyName(m_set.keys[i]) + " / " + (m_padSony ? PAD_NAMES_PS : PAD_NAMES_XBOX)[m_set.pads[i] < 0 ? 0 : m_set.pads[i]]; };
@@ -819,6 +844,17 @@ void Game::drawGuide() {
             "LEVEL UP TO PICK PERKS. SHOOT LOOT BOXES FOR RANDOM GOODIES (AND MAYBE GOD MODE).",
         };
         for (size_t i = 0; i < lines.size(); i++) text(lines[i], {200.f, 160.f + i * 38.f}, 10, sf::Color(220, 220, 230), 0.f);
+    } else if (m_guidePage == 3) {
+        text("MAX OUT BOTH PERKS OF A PAIR IN ONE RUN (LEVEL-UP POP-UP) AND THEY FUSE:", {W / 2, 150.f}, 10, sf::Color(255, 200, 60), 0.5f);
+        for (int i = 0; i < EVO_COUNT; i++) {
+            const EvoInfo& e = EVOS[i];
+            float y = 200.f + i * 92.f;
+            text(e.name, {200.f, y}, 14, e.col, 0.f, 2.f);
+            const PerkInfo &a = PERKS[static_cast<int>(e.a)], &b = PERKS[static_cast<int>(e.b)];
+            text(std::string(a.name) + " " + std::to_string(a.maxLv) + "/" + std::to_string(a.maxLv) + "  +  " + b.name + " " + std::to_string(b.maxLv) + "/" + std::to_string(b.maxLv),
+                 {200.f, y + 28.f}, 8, sf::Color::White, 0.f);
+            text(e.desc, {200.f, y + 50.f}, 8, sf::Color(190, 190, 210), 0.f);
+        }
     } else if (m_guidePage == 2) {
         int n = 0;
         for (const auto& c : LORE) {
@@ -835,10 +871,16 @@ void Game::drawGuide() {
             text(PICKUPS[i].name, c + sf::Vector2f{32, 0}, 12, PICKUPS[i].col, 0.f);
         }
     }
-    static const char* NEXT[] = {"POWER-UPS >", "THE STORY >", "HOW TO PLAY >"};
+    static const char* NEXT[] = {"POWER-UPS >", "THE STORY >", "EVOLUTIONS >", "HOW TO PLAY >"};
     button(NEXT[m_guidePage], {W / 2 - 160.f, 610.f}, 10, false, 890);
     button("BACK", {W / 2 + 160.f, 610.f}, 10, true, 899);
     text("LEFT/RIGHT SWITCH PAGE   ESC BACK", {W / 2, 670.f}, 8, sf::Color(150, 150, 170), 0.5f);
+}
+
+void Game::setWindowIcon() {   // title bar / taskbar icon (the .exe itself gets it from packaging/shatterbelt.rc)
+    static sf::Image icon;
+    static bool loaded = icon.loadFromFile("assets/icon.png");
+    if (loaded) m_window.setIcon(icon);
 }
 
 void Game::applySettings(bool window) {
@@ -849,6 +891,7 @@ void Game::applySettings(bool window) {
             const Res& r = RESOLUTIONS[m_set.res];
             m_window.create(sf::VideoMode({r.w, r.h}), GAME_TITLE);
         }
+        setWindowIcon();
         m_window.setVerticalSyncEnabled(true);
         m_window.setFramerateLimit(m_opt.shotDir.empty() ? 144 : 0);
         m_window.setKeyRepeatEnabled(false);

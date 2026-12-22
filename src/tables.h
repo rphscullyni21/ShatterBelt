@@ -150,21 +150,37 @@ inline const LoreCard LORE[] = {   // title screen, right, and the STORY guide p
 // Tier 0 = ammo (cheap, this run), 1 = ship (pricey, this run), 2 = special (expensive, permanent).
 enum class Perk { HeavyRounds, Overclock, BombHoarder, LongFuse, ComboFuse,
                   Afterburners, QuickDash, WaveShield, ExtraLife, Wormhole, Wormhole2, COUNT };
-struct PerkInfo { const char* name; const char* desc; int cost; int tier; int minLevel; };
+struct PerkInfo { const char* name; const char* desc; int cost; int tier; int minLevel; int maxLv; };
 inline const PerkInfo PERKS[] = {
-    {"HEAVY ROUNDS", "BULLETS HIT\n25% HARDER", 35, 0, 0},
-    {"OVERCLOCK", "FIRE 15%\nFASTER", 35, 0, 0},
-    {"BOMB HOARDER", "+1 BOMB NOW.\nBOMBS DROP MORE", 45, 0, 0},
-    {"LONG FUSE", "POWER-UPS LAST\n30% LONGER", 40, 0, 0},
-    {"COMBO FUSE", "COMBO TIMER\n+0.6 SECONDS", 40, 0, 0},
-    {"AFTERBURNERS", "+20% THRUST\nAND TOP SPEED", 140, 1, 0},
-    {"QUICK DASH", "DASH RECHARGES\n40% FASTER", 130, 1, 0},
-    {"WAVE SHIELD", "FREE SHIELD AT\nTHE START OF\nEVERY WAVE", 180, 1, 0},
-    {"EXTRA LIFE", "+1 LIFE.\nRIGHT NOW.", 200, 1, 0},
-    {"WORMHOLE DRIVE", "HYPERSPACE BECOMES\nAN AIMED JUMP WITH\nA BLAST AT THE EXIT.\nPERMANENT.", 1200, 2, 10},
-    {"WORMHOLE MK II", "BIGGER WORMHOLE\nBLAST, FASTER\nRECHARGE.\nPERMANENT.", 2500, 2, 20},
+    {"HEAVY ROUNDS", "BULLETS HIT\n25% HARDER", 35, 0, 0, 3},
+    {"OVERCLOCK", "FIRE 15%\nFASTER", 35, 0, 0, 3},
+    {"BOMB HOARDER", "+1 BOMB NOW.\nBOMBS DROP MORE", 45, 0, 0, 3},
+    {"LONG FUSE", "POWER-UPS LAST\n30% LONGER", 40, 0, 0, 3},
+    {"COMBO FUSE", "COMBO TIMER\n+0.6 SECONDS", 40, 0, 0, 3},
+    {"AFTERBURNERS", "+20% THRUST\nAND TOP SPEED", 140, 1, 0, 2},
+    {"QUICK DASH", "DASH RECHARGES\n40% FASTER", 130, 1, 0, 2},
+    {"WAVE SHIELD", "FREE SHIELD AT\nTHE START OF\nEVERY WAVE", 180, 1, 0, 1},
+    {"EXTRA LIFE", "+1 LIFE.\nRIGHT NOW.", 200, 1, 0, 99},
+    {"WORMHOLE DRIVE", "HYPERSPACE BECOMES\nAN AIMED JUMP WITH\nA BLAST AT THE EXIT.\nPERMANENT.", 1200, 2, 10, 1},
+    {"WORMHOLE MK II", "BIGGER WORMHOLE\nBLAST, FASTER\nRECHARGE.\nPERMANENT.", 2500, 2, 20, 1},
 };
 constexpr int PERK_COUNT = static_cast<int>(Perk::COUNT);
+
+// ------------------------------------------------------------------ weapon evolutions
+// Max out both perks of a pair in one run and they fuse into an evolved weapon (for that run).
+enum class Evo { Railstorm, ClusterMortar, StormCrown, CometDrive, COUNT };
+constexpr int EVO_COUNT = static_cast<int>(Evo::COUNT);
+struct EvoInfo { const char* name; const char* desc; Perk a, b; sf::Color col; };
+inline const EvoInfo EVOS[] = {
+    {"RAILSTORM", "RAPID RAIL SLUGS THAT PIERCE EVERY ROCK IN LINE", Perk::HeavyRounds, Perk::Overclock, {120, 230, 255}},
+    {"CLUSTER MORTAR", "AUTO-LOBS A SHELL AT THE BIGGEST ROCK. IT BURSTS INTO 8 MINI BOMBS", Perk::BombHoarder, Perk::LongFuse, {255, 170, 70}},
+    {"STORM CROWN", "3 ORBS CIRCLE YOU AND CHAIN LIGHTNING TO ROCKS. MORE ARCS AT HIGH COMBOS", Perk::ComboFuse, Perk::WaveShield, {185, 150, 255}},
+    {"COMET DRIVE", "YOUR DASH BECOMES A COMET THAT SMASHES THROUGH ANYTHING AND LEAVES FIRE", Perk::Afterburners, Perk::QuickDash, {255, 200, 90}},
+};
+inline int evoFor(Perk p) {   // which evolution a perk feeds, or -1
+    for (int i = 0; i < EVO_COUNT; i++) if (EVOS[i].a == p || EVOS[i].b == p) return i;
+    return -1;
+}
 inline const char* TIER_NAMES[] = {"AMMO - THIS RUN", "SHIP - THIS RUN", "SPECIAL - FOREVER"};
 
 // ------------------------------------------------------------------ controls

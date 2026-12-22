@@ -16,6 +16,7 @@
  *     --screen NAME     open on "settings" or "achievements"
  *     --prize N         first loot box comes early, opens by itself and holds prize N
  *                       (0 shards ... 6 god mode, 7 ghost wingman, 8 antimatter bomb)
+ *     --evo N           start with weapon evolution N (0 railstorm, 1 cluster mortar, 2 storm crown, 3 comet drive)
  *     --end-after S     end the run after S seconds (to test game over and the replay)
  */
 #include <cstdlib>
@@ -39,6 +40,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--players")) opt.players = std::atoi(next()) == 2 ? 2 : 1;
         else if (!std::strcmp(argv[i], "--mode")) opt.mode = std::atoi(next());
         else if (!std::strcmp(argv[i], "--bot")) opt.bot = true;
+        else if (!std::strcmp(argv[i], "--evo")) opt.evo = std::atoi(next());
         else if (!std::strcmp(argv[i], "--prize")) { opt.prize = std::atoi(next()); opt.prizeTest = true; }
         else if (!std::strcmp(argv[i], "--end-after")) opt.endAfter = static_cast<float>(std::atof(next()));
         else if (!std::strcmp(argv[i], "--level")) opt.level = std::atoi(next());
