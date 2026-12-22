@@ -599,6 +599,7 @@ void Game::drawWorld() {
                 }
                 break;
             }
+            default: drawBossEx(b, bp, look, enraged); break;
         }
     }
 
@@ -1069,7 +1070,7 @@ void Game::drawBossCutscene() {
         text("WARNING", {W / 2, H / 2 - 16.f}, 64, util::alpha(sf::Color(255, 40, 40), 255 * alarm), 0.5f, 5.f);
     if (t > 1.3f) {
         int num = m_mode == Mode::BossRush ? m_wave : std::max(1, m_wave / 5);
-        text("BOSS " + std::to_string(num) + (b.maxHp > 0 && num > 3 ? "  -  ENRAGED REMATCH" : ""), {cx + 8.f, cy + 14.f}, 10, util::alpha(card.col, 255), 0.f, 2.f);
+        text("BOSS " + std::to_string(num) + (b.name.find(" MK") != std::string::npos ? "  -  ENRAGED REMATCH" : ""), {cx + 8.f, cy + 14.f}, 10, util::alpha(card.col, 255), 0.f, 2.f);
         float jitter = t < 1.6f ? frand(-4.f, 4.f) : 0.f;
         text(b.name, {cx + 6.f + jitter, cy + 54.f}, 40, sf::Color::White, 0.f, 4.f);
         size_t n = static_cast<size_t>(std::max(0.f, (t - 1.8f) * 30.f));   // typewriter tagline

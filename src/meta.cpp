@@ -367,6 +367,7 @@ bool Game::perkAvailable(int i) const {
     if (i == static_cast<int>(Perk::Wormhole)) return m_save.wormhole == 0;
     if (i == static_cast<int>(Perk::Wormhole2)) return m_save.wormhole == 1;
     if (i == static_cast<int>(Perk::ExtraLife) && m_lives >= maxLives()) return false;   // no extra-life cards at the cap
+    if (i == static_cast<int>(Perk::Salvage)) return false;   // only a fallback when everything else is maxed
     return m_perks.lv[i] < pk.maxLv;   // maxed perks stop showing up
 }
 
@@ -392,10 +393,11 @@ void Game::openLevelUp() {
         if (!close.empty() && chance(0.5f)) { int pick = close[irand(0, static_cast<int>(close.size()) - 1)]; std::erase(v, pick); v.insert(v.begin(), pick); return pick; }
         return -1;
     };
-    if (ammo.empty()) ammo = ship;   // everything cheap is maxed: fall back to ship perks (extra life never maxes)
+    if (ammo.empty()) ammo = ship;   // everything cheap is maxed: fall back to ship perks
+    if (ammo.empty()) ammo.push_back(static_cast<int>(Perk::Salvage));
     { int n = nudge(ammo); m_offer[0] = n >= 0 ? (std::erase(ammo, n), n) : take(ammo); }
     std::erase(ship, m_offer[0]);
-    if (ship.empty()) ship.push_back(static_cast<int>(Perk::ExtraLife));
+    if (ship.empty()) ship.push_back(static_cast<int>(Perk::Salvage));
     { int n = nudge(ship); m_offer[1] = n >= 0 ? (std::erase(ship, n), n) : take(ship); }
     if (!special.empty()) m_offer[2] = special.back();
     else {
@@ -403,7 +405,7 @@ void Game::openLevelUp() {
         rest.insert(rest.end(), ship.begin(), ship.end());
         std::erase(rest, m_offer[0]);
         std::erase(rest, m_offer[1]);
-        m_offer[2] = rest.empty() ? static_cast<int>(Perk::ExtraLife) : take(rest);
+        m_offer[2] = rest.empty() ? static_cast<int>(Perk::Salvage) : take(rest);
     }
     m_state = State::LevelUp;
     m_luT = 0.f;
@@ -436,6 +438,8 @@ void Game::buyPerk(int card) {
         case Perk::QuickDash: m_perks.dashCd *= 0.6f; break;
         case Perk::WaveShield: m_perks.waveShield = true; m_shieldT = std::max(m_shieldT, 8.f); break;
         case Perk::ExtraLife: gainLife(focusPos()); break;
+        case Perk::Salvage: m_runShards += 30; break;
+        case Perk::ArmorPlate: m_armor++; break;
         case Perk::Wormhole: m_save.wormhole = 1; break;
         case Perk::Wormhole2: m_save.wormhole = 2; break;
         default: break;

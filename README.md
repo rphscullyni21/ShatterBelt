@@ -135,14 +135,27 @@ perks or expensive ones, or nothing at all: it's your call.
 | | Bomb Hoarder | +1 bomb now, bombs drop more often | 45 |
 | | Long Fuse | power-ups last 30% longer | 40 |
 | | Combo Fuse | +0.6 s on the combo timer | 40 |
+| | Piercing Rounds | bullets go through 1 more rock (max 2) | 50 |
+| | Big Bullets | bullets 35% bigger (max 2) | 35 |
+| | Long Range | bullets fly 30% farther (max 2) | 30 |
+| | Shard Splitter | every rock drops +1 shard (max 3) | 45 |
+| | Lucky Drops | power-ups drop 35% more often (max 2) | 40 |
+| | Overcharge | Overdrive meter fills 25% faster (max 3) | 40 |
 | Ship (this run) | Afterburners | +20% thrust and top speed | 140 |
 | | Quick Dash | dash recharges 40% faster | 130 |
 | | Wave Shield | free shield at the start of every wave | 180 |
-| | Extra Life | +1 life right now | 200 |
+| | Extra Life | +1 life right now (never offered when you're at the life cap) | 200 |
+| | Rear Gunner | also fires a shot behind you | 120 |
+| | Side Cannons | also fires left and right | 150 |
+| | Shock Dash | dashing blasts nearby rocks and saucers (max 2) | 140 |
+| | Second Wind | once per run, a hit that would end your last life gives you a shield instead | 220 |
+| | Armor Plate | +1 armor hit every wave, stacks with Hull Plating (max 2) | 160 |
+| | Big Boom | bombs hit bosses twice as hard and refill 30% Overdrive | 130 |
+| Fallback | Salvage | +30 shards, free. Only shows up when everything else is maxed | 0 |
 | Special (forever) | Wormhole Drive | offered from pilot level 10 (see below) | 1200 |
 | | Wormhole Mk II | offered from pilot level 20 once you own the Drive | 2500 |
 
-Run perks stack if you're offered the same one again. Shards you've picked up this run are
+Run perks stack if you're offered the same one again, up to their max level, and the three cards are always three different perks. Shards you've picked up this run are
 spent first, then your bank.
 
 **Wormhole Drive:** the hyperspace button stops being a random teleport. It tears a wormhole
@@ -319,13 +332,27 @@ From wave 3 on, a wave can roll a modifier:
 DISCO INFERNO, GRAVITY WELL, BULLET HELL, MEGA ROCKS, SPEED DEMON, EVERYTHING EXPLODES,
 BOUNCE HOUSE, METEOR SHOWER, PINATA, LIGHTS OUT.
 
-### Bosses (every 5th wave, then they come back stronger)
+### Bosses (every 5th wave, seven of them, then they come back stronger)
 - **Wave 5: THE MOTHERROCK.** A giant asteroid with a face. Spits rocks, fires rock rings,
   and charges at you. Gets angry (red eyes) at half health.
-- **Wave 10: SAUCERZILLA.** Mothership with a bullet spiral, a sweeping death ray, and
+- **Wave 10: THE DREADNOUGHT.** A warship the size of a town. Belly turrets fire broadsides, the
+  bow fires a fan of shots, the hangar launches saucers, and when it's angry the keel cannon
+  charges up and sweeps a beam straight down.
+- **Wave 15: THE MAW.** A space monster that's all teeth. Five swinging tentacles hurt to touch
+  and sometimes lash out at you, a vortex drags you (and the rocks) toward its mouth, and it
+  spits chunks.
+- **Wave 20: SAUCERZILLA.** Mothership with a bullet spiral, a sweeping death ray, and
   saucer reinforcements.
-- **Wave 15: THE ROCKWORM.** A giant snake of asteroids. Only the head takes real damage,
+- **Wave 25: ZEUS.** An old god riding a storm cloud. Lightning strikes are marked with a thin
+  line a second before they hit, he throws thunderbolts and spins a storm spiral, and when
+  angry he drops a cross of lightning right through where you are. No screen flashes.
+- **Wave 30: THE ROCKWORM.** A giant snake of asteroids. Only the head takes real damage,
   but you can shoot segments off it (and they turn into rocks).
+- **Wave 35: BARON VON BILLINGS.** A made-up billionaire villain in a gold hover-pod with a top
+  hat and monocle. Coin spirals, slow "eviction notices", lawyer drones, and when he's angry a
+  zig-zag stock-crash chart that turns into a laser.
+
+Boss Rush runs through the same seven in the same order.
 
 ### Juice
 Screen shake, hit-stop, slow motion on death, particles everywhere, bloom, chromatic
@@ -352,7 +379,7 @@ Keep the `assets` folder next to the executable. On Windows, copy the SFML `.dll
 to the `.exe` too (including `sfml-audio-3.dll`, which the original didn't need).
 
 ### Testing flags
-`--wave N` starts on wave N (5, 10 and 15 are bosses), `--demo` starts an autopilot run,
+`--wave N` starts on wave N (every 5th wave is a boss), `--demo` starts an autopilot run,
 `--mutator N` forces a mutator (1 to 10), `--lives N`, `--hangar 0|1` opens the Hangar, `--mute`,
 `--players 2` (co-op), `--level N` (start at pilot level N), `--mode 0|1|2` (arcade, boss rush, daily), `--bot` (a real run flown by
 the autopilot, so saves and achievements count), `--screen settings|achievements`,
@@ -376,6 +403,8 @@ src/
   meta.cpp      gamepad layouts + button map, mouse menus, modes, achievements, settings, save file
   replay.cpp    instant replay recording and the GIF encoder
   evolve.cpp    weapon evolutions (cluster mortar, storm crown, comet trail, the fusion banner)
+  tractor.cpp   the tractor beam
+  bosses2.cpp   the Dreadnought, the Maw, Zeus and Baron Von Billings
 packaging/
   shatterbelt.ico / .rc    the Windows .exe icon (icon_1024.png is the full-size art)
   main.cpp      command line + startup

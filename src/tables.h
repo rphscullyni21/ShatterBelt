@@ -127,6 +127,10 @@ inline const BossCard BOSS_CARDS[] = {   // indexed by BossKind
     {"IT ATE A PLANET. YOU'RE DESSERT.", {255, 80, 60}},
     {"THE MOTHERSHIP WANTS ITS SAUCER BACK.", {140, 255, 120}},
     {"300 METRES OF ANGRY GRAVEL.", {255, 170, 80}},
+    {"A WARSHIP THE SIZE OF A TOWN. ALL GUNS ON YOU.", {120, 180, 255}},
+    {"IT HAS NO EYES. IT DOESN'T NEED THEM.", {230, 90, 200}},
+    {"THE OLD GODS HEARD THE BELT WAS LOUD.", {255, 230, 120}},
+    {"HE BOUGHT THE BELT. YOU'RE TRESPASSING.", {255, 200, 60}},
 };
 
 // ------------------------------------------------------------------ lore
@@ -144,13 +148,17 @@ inline const LoreCard LORE[] = {   // title screen, right, and the STORY guide p
     {"SHARD RUNNERS", "PILOTS FLY IT FOR SHARDS,\nCRYSTAL FROM KESSRA'S\nCORE. IT PAYS. BARELY.", {120, 230, 255}},
     {"THE BIG ONES", "THE BIG ONES CAME LATER.\nONE ATE A WHOLE PLANET.\nIT IS STILL HUNGRY.", {255, 90, 70}},
     {"THE SECOND BOMB", "OLD PILOTS SWEAR A SECOND\nBOMB WAS BUILT. NOBODY\nKNOWS WHERE IT DRIFTS.", {230, 210, 255}},
+    {"NEW MANAGEMENT", "THE NOISE WOKE THE OLD\nGODS. THEN A BILLIONAIRE\nBOUGHT THE REST. GREAT.", {255, 220, 110}},
 };
 
 // ------------------------------------------------------------------ level-up perks
 // Every pilot level-up pauses the game and offers three perks bought with shards (or skip).
 // Tier 0 = ammo (cheap, this run), 1 = ship (pricey, this run), 2 = special (expensive, permanent).
 enum class Perk { HeavyRounds, Overclock, BombHoarder, LongFuse, ComboFuse,
-                  Afterburners, QuickDash, WaveShield, ExtraLife, Wormhole, Wormhole2, COUNT };
+                  Afterburners, QuickDash, WaveShield, ExtraLife,
+                  PiercingRounds, BigBullets, LongRange, ShardSplitter, LuckyDrops, Overcharge, Salvage,
+                  RearGunner, SideCannons, ShockDash, SecondWind, ArmorPlate, BigBoom,
+                  Wormhole, Wormhole2, COUNT };
 struct PerkInfo { const char* name; const char* desc; int cost; int tier; int minLevel; int maxLv; };
 inline const PerkInfo PERKS[] = {
     {"HEAVY ROUNDS", "BULLETS HIT\n25% HARDER", 35, 0, 0, 3},
@@ -162,6 +170,19 @@ inline const PerkInfo PERKS[] = {
     {"QUICK DASH", "DASH RECHARGES\n40% FASTER", 130, 1, 0, 2},
     {"WAVE SHIELD", "FREE SHIELD AT\nTHE START OF\nEVERY WAVE", 180, 1, 0, 1},
     {"EXTRA LIFE", "+1 LIFE.\nRIGHT NOW.", 200, 1, 0, 99},
+    {"PIERCING ROUNDS", "BULLETS PIERCE\n1 MORE ROCK", 50, 0, 0, 2},
+    {"BIG BULLETS", "BULLETS 35%\nBIGGER", 35, 0, 0, 2},
+    {"LONG RANGE", "BULLETS FLY\n30% FARTHER", 30, 0, 0, 2},
+    {"SHARD SPLITTER", "ROCKS DROP\n+1 SHARD", 45, 0, 0, 3},
+    {"LUCKY DROPS", "POWER-UPS DROP\n35% MORE OFTEN", 40, 0, 0, 2},
+    {"OVERCHARGE", "OVERDRIVE FILLS\n25% FASTER", 40, 0, 0, 3},
+    {"SALVAGE", "+30 SHARDS.\nFREE.", 0, 0, 0, 99},
+    {"REAR GUNNER", "ALSO FIRES A\nSHOT BEHIND YOU", 120, 1, 0, 1},
+    {"SIDE CANNONS", "ALSO FIRES\nLEFT AND RIGHT", 150, 1, 0, 1},
+    {"SHOCK DASH", "DASHING BLASTS\nNEARBY ROCKS", 140, 1, 0, 2},
+    {"SECOND WIND", "ONCE THIS RUN,\nCHEAT DEATH ON\nYOUR LAST LIFE", 220, 1, 0, 1},
+    {"ARMOR PLATE", "+1 ARMOR HIT\nEVERY WAVE", 160, 1, 0, 2},
+    {"BIG BOOM", "BOMBS HIT BOSSES\n2X AND REFILL\n30% OVERDRIVE", 130, 1, 0, 1},
     {"WORMHOLE DRIVE", "HYPERSPACE BECOMES\nAN AIMED JUMP WITH\nA BLAST AT THE EXIT.\nPERMANENT.", 1200, 2, 10, 1},
     {"WORMHOLE MK II", "BIGGER WORMHOLE\nBLAST, FASTER\nRECHARGE.\nPERMANENT.", 2500, 2, 20, 1},
 };

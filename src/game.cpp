@@ -167,7 +167,7 @@ void Game::startWave(int n) {
     m_ufoT = frand(14.f, 24.f);
     m_subBanner.clear();
     if (m_perks.waveShield) m_shieldT = std::max(m_shieldT, 8.f);
-    m_armor = up(Upg::Hull);
+    m_armor = up(Upg::Hull) + m_perks.L(Perk::ArmorPlate);
     if (!m_demo && m_nPlayers == 2 && n >= 5) unlock(Ach::TeamPlayer);
 
     auto edgeSpot = [&]() {
@@ -531,7 +531,7 @@ void Game::updatePlaying(float dt) {
         m_combo = 0;
     }
 
-    bool saucer = !m_ufos.empty() || (m_boss && m_boss->kind == BossKind::Saucerzilla && !m_boss->dying);
+    bool saucer = !m_ufos.empty() || (m_boss && (m_boss->kind == BossKind::Saucerzilla || m_boss->kind == BossKind::Dreadnought) && !m_boss->dying);
     m_audio.setLoop(Sfx::Ufo, saucer, m_warpT > 0.f ? 0.6f : 1.f);
     m_audio.setLoop(Sfx::Laser, m_ships[0].laserOn || m_ships[1].laserOn, m_odT > 0 ? 1.3f : 1.f);
 
@@ -730,6 +730,7 @@ void Game::updateShip(int p, float dt, const Input& in) {
     s.dashT = std::max(0.f, s.dashT - dt);
     s.hyperCd = std::max(0.f, s.hyperCd - dt);
     s.tractorCd = std::max(0.f, s.tractorCd - dt);
+    s.extraGunT = std::max(0.f, s.extraGunT - dt);
     s.fireCd -= dt;
 
     float targetR = SHIP_RADIUS * (m_megaT > 0.f ? 3.f : 1.f);
@@ -759,6 +760,12 @@ void Game::updateShip(int p, float dt, const Input& in) {
     if (in.dash && s.dashCd <= 0.f) {
         s.vel = dir(s.angle) * DASH_SPEED;
         bool comet = hasEvo(Evo::CometDrive) && p != GHOST;
+        if (int sd = m_perks.L(Perk::ShockDash); sd > 0 && p != GHOST) {   // SHOCK DASH: a pulse that cracks nearby rocks
+            float R = 90.f + 30.f * sd;
+            for (auto& r : m_rocks) if (!r.dead && len(r.pos - s.pos) < R + r.r * 0.5f) damageRock(r, 1.5f * sd, s.pos);
+            for (auto& u : m_ufos) if (!u.dead && len(u.pos - s.pos) < R) damageUfo(u, 1.5f * sd);
+            m_parts.push_back({s.pos, {0, 0}, 0.3f, 0.3f, R, 1, 0, 0, sf::Color(120, 200, 255), PType::Ring});
+        }
         s.dashT = comet ? 0.42f : 0.24f;
         if (comet) { s.vel *= 1.25f; m_audio.play(Sfx::ExplodeM, 60.f, 1.4f); }
         s.dashCd = DASH_COOLDOWN * (1.f - 0.25f * up(Upg::DashCoils)) * m_perks.dashCd;
@@ -850,6 +857,11 @@ void Game::spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::
     Bullet b;
     b.pos = pos; b.vel = vel; b.kind = kind; b.col = col; b.life = life; b.r = r; b.dmg = dmg; b.pierce = pierce;
     if (kind != BulletKind::Enemy && kind != BulletKind::Chunk) b.dmg *= m_firingGhost ? ghostPower() : m_perks.dmg * (m_godT > 0.f ? 2.f : 1.f);
+    if ((kind == BulletKind::Photon || kind == BulletKind::Homing) && !m_firingGhost) {   // run perks
+        if (b.pierce < 50) b.pierce += m_perks.L(Perk::PiercingRounds);
+        b.r *= 1.f + 0.35f * m_perks.L(Perk::BigBullets);
+        b.life *= 1.f + 0.3f * m_perks.L(Perk::LongRange);
+    }
     m_bullets.push_back(b);
 }
 
@@ -921,6 +933,13 @@ void Game::fire(int p) {
         default: break;
     }
     s.fireCd *= m_firingGhost ? (m_mode == Mode::BossRush ? 2.f : 1.f) : m_perks.fireRate * (m_godT > 0.f ? 0.6f : 1.f);
+    if (!m_firingGhost && (m_perks.L(Perk::RearGunner) || m_perks.L(Perk::SideCannons)) && s.extraGunT <= 0.f) {
+        s.extraGunT = 0.18f;   // the extra guns keep their own pace, so rapid weapons don't turn them into a hose
+        sf::Vector2f mid = s.pos;
+        auto extra = [&](float ang) { spawnBullet(mid + dir(ang) * s.r, inherit + dir(ang) * PHOTON_SPEED * 0.9f, BulletKind::Photon, sf::Color(255, 220, 140), PHOTON_LIFESPAN * 0.7f, 2.5f); };
+        if (m_perks.L(Perk::RearGunner)) extra(s.angle + 180.f);
+        if (m_perks.L(Perk::SideCannons)) { extra(s.angle + 90.f); extra(s.angle - 90.f); }
+    }
     if (chaos) {
         s.fireCd = std::min(s.fireCd, 0.09f);
         if (chance(0.25f))
@@ -943,6 +962,16 @@ void Game::killShip(int p) {
         popup(s.pos, "SHIELD BROKEN", sf::Color(80, 255, 255), 14);
         m_audio.play(Sfx::Shield);
         shake(0.4f);
+        return;
+    }
+    if (m_perks.L(Perk::SecondWind) && !m_perks.secondWindUsed && m_lives <= 1) {   // SECOND WIND: cheat death once
+        m_perks.secondWindUsed = true;
+        s.invuln = 3.f;
+        m_shieldT = std::max(m_shieldT, 6.f);
+        for (int i = 0; i < 3; i++)
+            m_parts.push_back({s.pos, {0, 0}, 0.5f + i * 0.2f, 0.5f + i * 0.2f, 140.f + i * 80.f, 1, 0, 0, sf::Color(255, 255, 200), PType::Ring});
+        shout("SECOND WIND", sf::Color(255, 250, 180));
+        m_audio.play(Sfx::Life, 100.f, 0.8f);
         return;
     }
     if (m_armor > 0) {   // HULL PLATING soaks the hit
@@ -1000,7 +1029,9 @@ void Game::useBomb(int p) {
     m_audio.play(Sfx::Bomb);
     for (auto& b : m_bullets)
         if (b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk) { b.dead = true; sparks(b.pos, 3, sf::Color(255, 120, 255), 150, 0.3f); }
-    if (m_boss) damageBoss(m_boss->maxHp * 0.08f, m_boss->pos);
+    bool big = m_perks.L(Perk::BigBoom) > 0;
+    if (m_boss) damageBoss(m_boss->maxHp * (big ? 0.16f : 0.08f), m_boss->pos);
+    if (big && m_odT <= 0.f) m_meter = std::min(1.f, m_meter + 0.3f);
     shout("KABOOM!", sf::Color(255, 120, 40));
 }
 
@@ -1085,8 +1116,8 @@ void Game::killRock(Rock& rk, sf::Vector2f from, bool quiet) {
     if (rk.kind == RockKind::Gold) base = 250;
     if (rk.kind == RockKind::Angry || rk.kind == RockKind::Splitter) base *= 2;
     addScore(base, rk.pos);
-    if (m_odT <= 0.f) m_meter = std::min(1.f, m_meter + (0.011f * rk.size + (rk.kind == RockKind::Gold ? 0.1f : 0.f)) * (1.f + 0.25f * up(Upg::Core)));
-    spawnShards(rk.pos, rk.kind == RockKind::Gold ? 12 : rk.size >= 3 ? rk.size - 1 : 1);
+    if (m_odT <= 0.f) m_meter = std::min(1.f, m_meter + (0.011f * rk.size + (rk.kind == RockKind::Gold ? 0.1f : 0.f)) * (1.f + 0.25f * up(Upg::Core)) * (1.f + 0.25f * m_perks.L(Perk::Overcharge)));
+    spawnShards(rk.pos, (rk.kind == RockKind::Gold ? 12 : rk.size >= 3 ? rk.size - 1 : 1) + m_perks.L(Perk::ShardSplitter));
     if (!m_demo && m_loot.empty() && chance(rk.kind == RockKind::Gold ? 0.12f : 0.006f)) spawnLoot(rk.pos);
 
     sf::Color c = rockColor(rk);
@@ -1134,7 +1165,7 @@ void Game::killRock(Rock& rk, sf::Vector2f from, bool quiet) {
             else if (rk.size > 1) for (int i = 0; i < 2; i++) child(rk.size - 1, RockKind::Normal, frand(70.f, 110.f) + (3 - rk.size) * 40.f);
     }
 
-    float drop = 0.035f * rk.size + (has(Mutator::Pinata) ? 0.55f : 0.f);
+    float drop = 0.035f * rk.size * (1.f + 0.35f * m_perks.L(Perk::LuckyDrops)) + (has(Mutator::Pinata) ? 0.55f : 0.f);
     if (rk.kind != RockKind::Gold && chance(drop)) spawnPickup(rk.pos);
 }
 
@@ -1159,7 +1190,7 @@ void Game::damageUfo(Ufo& u, float dmg) {
     for (int i = 0; i < 2; i++)
         m_parts.push_back({u.pos, {0, 0}, 0.4f + i * 0.2f, 0.4f + i * 0.2f, 90.f + i * 60.f, 1, 0, 0, sf::Color(120, 255, 120), PType::Ring});
     addScore(u.small ? 1000 : 200, u.pos);
-    m_meter = std::min(1.f, m_meter + 0.12f * (1.f + 0.25f * up(Upg::Core)));
+    m_meter = std::min(1.f, m_meter + 0.12f * (1.f + 0.25f * up(Upg::Core)) * (1.f + 0.25f * m_perks.L(Perk::Overcharge)));
     spawnShards(u.pos, u.small ? 10 : 5);
     m_audio.play(Sfx::ExplodeL, 80.f, 1.3f);
     shake(0.3f);
@@ -1435,9 +1466,12 @@ void Game::takePrize(Prize& pr) {
 
 void Game::spawnBoss(int cycle) {
     Boss b;
-    int level = cycle / 3;
+    // the rotation mixes the old guard with the newer bosses so a run sees variety early
+    static const BossKind ORDER[BOSS_KINDS] = {BossKind::MotherRock, BossKind::Dreadnought, BossKind::Maw, BossKind::Saucerzilla,
+                                               BossKind::Zeus, BossKind::RockWorm, BossKind::Baron};
+    int level = cycle / BOSS_KINDS;
     float hpMul = 1.f + level * 0.6f;
-    b.kind = static_cast<BossKind>(cycle % 3);
+    b.kind = ORDER[cycle % BOSS_KINDS];
     b.enter = 0.f;
     switch (b.kind) {
         case BossKind::MotherRock:
@@ -1466,6 +1500,7 @@ void Game::spawnBoss(int cycle) {
                 b.shape.push_back({std::cos(a) * frand(0.8f, 1.f), std::sin(a) * frand(0.8f, 1.f)});
             }
             break;
+        default: spawnBossEx(b, hpMul); break;
     }
     if (level > 0) b.name += " MK" + std::to_string(level + 1);
     b.hp = b.maxHp;
@@ -1709,6 +1744,7 @@ void Game::updateBoss(float dt) {
             }
             break;
         }
+        default: updateBossEx(b, dt, s, enraged); break;
     }
 }
 
@@ -2032,7 +2068,7 @@ void Game::collisions() {
                     hitBoss(norm(b.pos - sg.pos));
                     break;
                 }
-        } else if (len(b.pos - bo.pos) < bo.r * 0.95f + b.r) {
+        } else if (bossBodyHit(b.pos, b.r)) {
             damageBoss(b.dmg, b.pos);
             hitBoss(norm(b.pos - bo.pos));
         }
@@ -2067,7 +2103,7 @@ void Game::collideShip(int p, bool ram) {
             sf::Vector2f d = s.pos - b.pos;
             touch = (d.x * d.x) / (160.f * 160.f) + (d.y * d.y) / (60.f * 60.f) < 1.f;
         } else {
-            touch = len(s.pos - b.pos) < b.r * 0.9f + s.r;
+            touch = bossBodyHit(s.pos, s.r * 0.9f);
             if (b.kind == BossKind::RockWorm)
                 for (auto& sg : b.segs) if (len(s.pos - sg.pos) < sg.r * 0.9f + s.r) touch = true;
         }

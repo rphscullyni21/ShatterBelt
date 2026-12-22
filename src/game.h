@@ -108,6 +108,8 @@ struct RunPerks {   // bought from the level-up pop-up, reset every run
     float dmg = 1.f, fireRate = 1.f, powerTime = 1.f, thrust = 1.f, dashCd = 1.f, comboBonus = 0.f;
     bool bombDrops = false, waveShield = false;
     std::array<int, PERK_COUNT> lv{};   // how many times each perk was bought this run
+    bool secondWindUsed = false;
+    int L(Perk p) const { return lv[static_cast<int>(p)]; }
     unsigned evos = 0;                  // bitmask of Evo
 };
 
@@ -133,7 +135,11 @@ struct Prize {   // what pops out of an opened loot box: fly over it to take it
 
 struct Segment { sf::Vector2f pos; float r, hp, flash = 0.f; };
 
-enum class BossKind { MotherRock, Saucerzilla, RockWorm };
+enum class BossKind { MotherRock, Saucerzilla, RockWorm, Dreadnought, Maw, Zeus, Baron };
+constexpr int BOSS_KINDS = 7;
+
+// a telegraphed hazard line (Zeus's lightning, the Baron's stock-crash chart): warn first, then live
+struct Strike { std::vector<sf::Vector2f> pts; float warn, on, width; sf::Color col; };
 
 struct Boss {
     BossKind kind;
@@ -150,6 +156,9 @@ struct Boss {
     std::vector<sf::Vector2f> shape;
     std::vector<Segment> segs;
     std::deque<sf::Vector2f> trail;
+    std::vector<Strike> strikes;            // Zeus / Baron
+    float suck = 0.f, lash = 0.f, lashWarn = 0.f;   // The Maw
+    float volleyT = 0.f; int volley = 0;    // Dreadnought broadside
     bool dying = false;
     float dieT = 0.f;
 };
@@ -171,6 +180,7 @@ struct Ship {
     sf::Vector2f laserEnd;
     float droneFire = 0.f;
     float tractorCd = 0.f;
+    float extraGunT = 0.f;   // REAR GUNNER / SIDE CANNONS pace
 };
 
 // TRACTOR BEAM (Hangar upgrade): a grabbed rock swings round the ship, then flies at the biggest target.
@@ -347,6 +357,11 @@ private:
     void spawnPickup(sf::Vector2f pos, std::optional<PickKind> kind = std::nullopt);
     void collect(Pickup& p);
     void spawnBoss(int cycle);
+    void spawnBossEx(Boss& b, float hpMul);                  // bosses2.cpp: the four newer bosses
+    void updateBossEx(Boss& b, float dt, Ship& s, bool enraged);
+    void drawBossEx(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool enraged);
+    bool bossBodyHit(sf::Vector2f p, float r) const;          // is a circle touching the boss's body?
+    static sf::Vector2f mawTentacle(const Boss& b, int i, float k);
     void updateBoss(float dt);
     void damageBoss(float dmg, sf::Vector2f at);
     void blast(sf::Vector2f pos, float radius, bool hurtsShip, bool big);
