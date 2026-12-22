@@ -71,7 +71,7 @@ inline const UpgInfo UPGRADES[] = {
 };
 
 // Cosmetic ship skins.
-enum class SkinStyle { Fighter, Original, Rock, Saucer };
+enum class SkinStyle { Fighter, Original, Rock, Saucer, Hauler, Junker, Cruiser, Rocket };
 struct SkinInfo {
     const char* name;
     const char* desc;
@@ -98,12 +98,18 @@ inline const SkinInfo SKINS[] = {
     {"GLADIATOR", "BOSSES FEAR THIS PAINT JOB", -1, {190, 120, 60}, {230, 40, 40}, {255, 200, 120}, SkinStyle::Fighter, false},
     {"TWIN STAR", "BETTER WITH A FRIEND", -1, {60, 120, 255}, {255, 160, 40}, {120, 180, 255}, SkinStyle::Fighter, false},
     {"DIAMOND", "5,000 SHARDS LATER...", -1, {170, 240, 255}, {255, 255, 255}, {170, 240, 255}, SkinStyle::Fighter, true},
+    // nods to the great sci-fi ship types (all original designs)
+    {"PARCEL HAULER", "LATE, DENTED, ALWAYS DELIVERS", -1, {230, 150, 60}, {60, 170, 160}, {255, 170, 80}, SkinStyle::Hauler, false},
+    {"GARAGE SAUCER", "BUILT FROM SCRAP AT 3 AM. MOSTLY WORKS", -1, {150, 150, 140}, {120, 230, 90}, {150, 255, 110}, SkinStyle::Junker, false},
+    {"STARFARER", "A STATELY CRUISER OF EXPLORATION", -1, {160, 168, 190}, {70, 120, 230}, {120, 170, 255}, SkinStyle::Cruiser, false},
+    {"PULP ROCKET", "FINS, PORTHOLES AND PURE 1950S CONFIDENCE", -1, {175, 180, 192}, {220, 50, 50}, {255, 190, 80}, SkinStyle::Rocket, false},
 };
 constexpr int SKIN_COUNT = static_cast<int>(sizeof(SKINS) / sizeof(SKINS[0]));
 
 // ------------------------------------------------------------------ achievements
 enum class Ach { FirstContact, RockBottom, ComboKing, Motherslayer, SaucerHunter, WormFood, ChainReaction,
-                 Untouchable, TeamPlayer, BossRusher, DailyGrind, Overdriven, Hoarder, COUNT };
+                 Untouchable, TeamPlayer, BossRusher, DailyGrind, Overdriven, Hoarder,
+                 SpecialDelivery, MadScience, Pantheon, BossCollector, Snivelled, COUNT };
 struct AchInfo { const char* name; const char* desc; int shards; int skin; };   // skin -1 = shard reward only
 inline const AchInfo ACHIEVEMENTS[] = {
     {"FIRST CONTACT", "DESTROY YOUR FIRST ROCK", 25, -1},
@@ -119,6 +125,11 @@ inline const AchInfo ACHIEVEMENTS[] = {
     {"DAILY GRIND", "SCORE 10,000 IN A DAILY CHALLENGE", 250, -1},
     {"OVERDRIVEN", "TRIGGER OVERDRIVE 10 TIMES", 150, -1},
     {"HOARDER", "EARN 5,000 SHARDS IN TOTAL", 0, 15},
+    {"SPECIAL DELIVERY", "BEAT 3 BOSSES IN ONE ARCADE RUN", 0, 16},
+    {"MAD SCIENCE", "DEFEAT THE MIRROR", 0, 17},
+    {"PANTHEON", "DEFEAT ZEUS, ODIN, HERA AND ANUBIS", 0, 18},
+    {"BOSS COLLECTOR", "DEFEAT 10 DIFFERENT BOSSES", 0, 19},
+    {"SNIVELLED", "MAKE LORD SNIVELTON STOP TALKING", 300, -1},
 };
 
 // ------------------------------------------------------------------ boss cutscene cards
@@ -131,6 +142,16 @@ inline const BossCard BOSS_CARDS[] = {   // indexed by BossKind
     {"IT HAS NO EYES. IT DOESN'T NEED THEM.", {230, 90, 200}},
     {"THE OLD GODS HEARD THE BELT WAS LOUD.", {255, 230, 120}},
     {"HE BOUGHT THE BELT. YOU'RE TRESPASSING.", {255, 200, 60}},
+    {"TINY HAT. HUGE SIDEBURNS. ENDLESS COMPLAINING.", {255, 150, 200}},
+    {"THE ALL-FATHER HAS ONE EYE ON YOU.", {140, 190, 255}},
+    {"QUEEN OF THE GODS. JEALOUS OF EVERYTHING.", {90, 220, 200}},
+    {"HE WILL WEIGH YOUR HEART. IT'S HEAVY.", {255, 210, 90}},
+    {"ONE QUEEN. TEN THOUSAND CHILDREN.", {190, 255, 100}},
+    {"A HEAD THE SIZE OF A MOON BASE. FISTS TO MATCH.", {255, 150, 100}},
+    {"IT SINGS. YOU SHOULD RUN.", {130, 170, 255}},
+    {"A SHIP LOST IN THE BELT. STILL SAILING.", {150, 255, 200}},
+    {"IT FLIES LIKE YOU. IT SHOOTS LIKE YOU.", {180, 235, 255}},
+    {"A STAR THAT WOKE UP ANGRY.", {255, 150, 60}},
 };
 
 // ------------------------------------------------------------------ lore

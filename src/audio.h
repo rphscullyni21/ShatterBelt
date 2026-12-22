@@ -19,6 +19,11 @@ enum class Sfx {
 
 enum class Track { None = -1, Main = 0, Boss = 1 };
 
+// Every boss has its own synthesized voice (babble in its own pitch and timbre, like a cartoon
+// character talking) and a signature sound that plays right before its unique attack.
+enum class BossCue { Talk, Shout, Signature, Hurt, COUNT };
+constexpr int BOSS_VOICE_COUNT = 17;   // one per BossKind
+
 class Audio {
 public:
     void init();
@@ -29,10 +34,16 @@ public:
     void toggleMute();
     void setVolumes(int music, int sfx);   // 0..100 master levels from the settings menu
     bool muted() const { return m_muted; }
+    // pan -1 (left) .. 1 (right); the Maw uses it so its noises seem to come from nowhere in particular
+    void bossCue(int kind, BossCue cue, float volume = 100.f, float pan = 0.f, float pitch = 1.f);
 
 private:
     std::array<sf::SoundBuffer, static_cast<size_t>(Sfx::COUNT)> m_buf;
     std::array<sf::SoundBuffer, 2> m_music;
+    std::array<std::array<sf::SoundBuffer, static_cast<size_t>(BossCue::COUNT)>, BOSS_VOICE_COUNT> m_bossBuf;
+    std::vector<std::unique_ptr<sf::Sound>> m_bossVoices;
+    size_t m_bossNext = 0;
+    void initBossVoices();
     std::vector<std::unique_ptr<sf::Sound>> m_voices;
     std::unique_ptr<sf::Sound> m_laserLoop, m_ufoLoop, m_musicSnd;
     size_t m_next = 0;

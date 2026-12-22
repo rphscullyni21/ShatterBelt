@@ -74,6 +74,10 @@ bool Game::bossBodyHit(sf::Vector2f p, float r) const {
         }
         case BossKind::Zeus: d.y -= 10.f; return inEllipse(95.f + r, 90.f + r);
         case BossKind::Baron: d.y += 20.f; return inEllipse(85.f + r, 80.f + r);
+        case BossKind::Starwhale: d.x += b.heading * 20.f; return inEllipse(150.f + r, 56.f + r);
+        case BossKind::GhostShip: return d.x * b.heading > -155.f - r && d.x * b.heading < 175.f + r && d.y > -40.f - r && d.y < 50.f + r;
+        case BossKind::Colossus: return std::abs(d.x) < 78.f + r && d.y > -75.f - r && d.y < 80.f + r;
+        case BossKind::Hera: case BossKind::Odin: case BossKind::Anubis: d.y -= 20.f; return inEllipse(60.f + r, 70.f + r);
         default: return len(d) < b.r * 0.95f + r;
     }
 }
@@ -101,25 +105,8 @@ void Game::updateBossEx(Boss& b, float dt, Ship& s, bool enraged) {
         return;
     }
 
-    // ---- telegraphed hazard lines (lightning, stock crash)
-    for (auto& st : b.strikes) {
-        if (st.warn > 0.f) {
-            st.warn -= dt;
-            if (st.warn <= 0.f) { m_audio.play(Sfx::Bomb, 45.f, 1.8f); shake(0.15f); }
-            continue;
-        }
-        st.on -= dt;
-        for (size_t i = 0; i + 1 < st.pts.size(); i++) {
-            for (int p = 0; p < m_nPlayers; p++)
-                if (m_ships[p].alive && segDist(m_ships[p].pos, st.pts[i], st.pts[i + 1]) < st.width * 0.5f + m_ships[p].r * 0.6f) killShip(p);
-            for (auto& r : m_rocks)
-                if (!r.dead && segDist(r.pos, st.pts[i], st.pts[i + 1]) < st.width * 0.5f + r.r * 0.6f) killRock(r, r.pos, true);
-        }
-    }
-    b.strikes.erase(std::remove_if(b.strikes.begin(), b.strikes.end(), [](const Strike& st) { return st.warn <= 0.f && st.on <= 0.f; }), b.strikes.end());
-
     sf::Vector2f toShip = norm(s.pos - b.pos);
-    auto quip = [&](const std::string& t, sf::Color c) { popup(b.pos + sf::Vector2f{0.f, -b.r - 40.f}, t, c, 14, 1.6f); };
+    auto quip = [&](const std::string& t, sf::Color) { bossSay(t); };
 
     switch (b.kind) {
         // ---------------------------------------------------------------- DREADNOUGHT
@@ -178,7 +165,7 @@ void Game::updateBossEx(Boss& b, float dt, Ship& s, bool enraged) {
                         m_audio.play(Sfx::Warning, 40.f, 1.4f);
                     } else {
                         b.beamWarn = 1.3f;
-                        m_audio.play(Sfx::Warning, 50.f, 1.1f);
+                        bossCue(BossCue::Signature, 110.f);
                         quip("MAIN CANNON CHARGING", sf::Color(255, 120, 100));
                     }
                 }
@@ -195,7 +182,15 @@ void Game::updateBossEx(Boss& b, float dt, Ship& s, bool enraged) {
             b.pos += b.vel * dt;
             b.lashWarn = std::max(0.f, b.lashWarn - dt);
             if (b.lash > 0.f) b.lash -= dt;
-            else if (b.lashWarn <= 0.f && b.attack == 2 && b.chargeT > 0.f) { b.chargeT = 0.f; b.lash = 0.9f; m_audio.play(Sfx::Dash, 80.f, 0.5f); }
+            else if (b.lashWarn <= 0.f && b.chargeT > 0.f) { b.chargeT = 0.f; b.lash = 0.9f; m_audio.play(Sfx::Dash, 80.f, 0.5f); }
+            // get too close and the tentacles reach out to slap you
+            b.v[0] -= dt;
+            if (b.v[0] <= 0.f && b.lash <= 0.f && b.chargeT <= 0.f && b.suck <= 0.f && len(s.pos - b.pos) < 340.f) {
+                b.v[0] = enraged ? 2.6f : 4.f;
+                b.lashWarn = 0.55f; b.chargeT = 0.55f;
+                b.beamAngle = angleOf(s.pos - b.pos);
+                m_audio.bossCue(static_cast<int>(b.kind), BossCue::Hurt, 80.f, frand(-1.f, 1.f), 0.7f);
+            }
 
             if (b.suck > 0.f) {   // the vortex: everything slides toward the teeth
                 b.suck -= dt;
@@ -218,7 +213,7 @@ void Game::updateBossEx(Boss& b, float dt, Ship& s, bool enraged) {
                 if (b.attackT <= 0.f && b.lash <= 0.f && b.chargeT <= 0.f) {
                     b.attack = (b.attack + irand(1, 2)) % 3;
                     b.attackT = enraged ? 1.9f : 2.8f;
-                    if (b.attack == 0) { b.suck = enraged ? 3.f : 2.4f; m_audio.play(Sfx::BossRoar, 80.f, 0.6f); }
+                    if (b.attack == 0) { b.suck = enraged ? 3.f : 2.4f; bossCue(BossCue::Signature, 110.f); }
                     else if (b.attack == 1) {
                         b.mouth = 1.f;
                         int n = enraged ? 14 : 10;
@@ -233,7 +228,7 @@ void Game::updateBossEx(Boss& b, float dt, Ship& s, bool enraged) {
                         b.lashWarn = 0.7f;
                         b.chargeT = 0.7f;
                         b.beamAngle = angleOf(s.pos - b.pos);
-                        m_audio.play(Sfx::Warning, 45.f, 0.9f);
+                        bossCue(BossCue::Shout, 100.f);
                     }
                 }
             }
@@ -244,7 +239,12 @@ void Game::updateBossEx(Boss& b, float dt, Ship& s, bool enraged) {
                 for (int i = 0; i < 5 && sh.alive; i++)
                     for (int k = 2; k <= 10; k++) {
                         float kk = k / 10.f;
-                        if (len(sh.pos - mawTentacle(b, i, kk)) < 14.f * (1.f - kk) + 5.f + sh.r * 0.7f) { killShip(p); break; }
+                        sf::Vector2f tp = mawTentacle(b, i, kk);
+                        if (len(sh.pos - tp) < 14.f * (1.f - kk) + 5.f + sh.r * 0.7f) {
+                            if (b.lash > 0.f) slapShip(p, tp);   // a lashing tentacle slaps: hits through armor and shields
+                            else killShip(p);
+                            break;
+                        }
                     }
             }
             break;
@@ -290,7 +290,7 @@ void Game::updateBossEx(Boss& b, float dt, Ship& s, bool enraged) {
                 } else {   // WRATH: a cross of lightning through where you are
                     b.strikes.push_back({jagged({-30.f, s.pos.y}, {W + 30.f, s.pos.y}, 14, 18.f), 1.25f, 0.35f, 22.f, bolt});
                     b.strikes.push_back({jagged({s.pos.x, -30.f}, {s.pos.x, H + 30.f}, 9, 18.f), 1.25f, 0.35f, 22.f, bolt});
-                    m_audio.play(Sfx::BossRoar, 70.f, 1.2f);
+                    bossCue(BossCue::Signature, 110.f);
                     quip("KNEEL, MORTAL", sf::Color(255, 240, 160));
                 }
             }
@@ -343,7 +343,7 @@ void Game::updateBossEx(Boss& b, float dt, Ship& s, bool enraged) {
                     }
                     b.strikes.push_back({chart, 1.35f, 0.8f, 16.f, sf::Color(255, 70, 70)});
                     quip("MARKET CRASH!", sf::Color(255, 90, 90));
-                    m_audio.play(Sfx::BossRoar, 60.f, 1.7f);
+                    bossCue(BossCue::Signature, 110.f);
                 }
             }
             break;
@@ -356,20 +356,6 @@ void Game::updateBossEx(Boss& b, float dt, Ship& s, bool enraged) {
 void Game::drawBossEx(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool enraged) {
     bool hit = b.flash > 0.f;
     auto F = [&](sf::Color c) { return hit ? mix(c, sf::Color::White, 0.4f) : c; };
-
-    // telegraphs and live hazard lines
-    for (const auto& st : b.strikes) {
-        if (st.warn > 0.f) {
-            float k = std::clamp(1.f - st.warn / 1.3f, 0.2f, 1.f);   // a steady ramp, no flicker
-            for (size_t i = 0; i + 1 < st.pts.size(); i++)
-                gfx::line(m_fx, st.pts[i], st.pts[i + 1], 2.f + 3.f * k, alpha(st.col, 60 + 110 * k));
-        } else {
-            for (size_t i = 0; i + 1 < st.pts.size(); i++) {
-                gfx::line(m_fx, st.pts[i], st.pts[i + 1], st.width, alpha(st.col, 70));
-                gfx::line(m_main, st.pts[i], st.pts[i + 1], st.width * 0.35f, mix(st.col, sf::Color::White, 0.6f));
-            }
-        }
-    }
 
     switch (b.kind) {
         case BossKind::Dreadnought: {

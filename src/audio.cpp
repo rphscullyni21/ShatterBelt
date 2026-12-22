@@ -123,6 +123,184 @@ Buf renderSong(const Song& s, int bars) {
     return b;
 }
 
+// ---------------------------------------------------------------- boss voices
+// A cartoon "voice": a buzzy source (the vocal cords) run through two band-pass filters tuned to
+// vowel formants, one syllable at a time. Pitch, timbre, speed and wobble make each boss sound
+// like a different character without any recorded audio.
+struct Biquad {
+    float b0 = 0, b1 = 0, b2 = 0, a1 = 0, a2 = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    void bandpass(float f, float q) {
+        float w = TAU * std::clamp(f, 40.f, RATE * 0.45f) / RATE, al = std::sin(w) / (2.f * q), a0 = 1.f + al;
+        b0 = al / a0; b1 = 0.f; b2 = -al / a0; a1 = -2.f * std::cos(w) / a0; a2 = (1.f - al) / a0;
+    }
+    float run(float x) {
+        float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1; x1 = x; y2 = y1; y1 = y;
+        return y;
+    }
+};
+
+struct VoiceProfile {
+    float pitch;      // Hz
+    float formant;    // vowel formant scale (>1 = smaller head, <1 = huge)
+    Wave src;
+    float breath;     // 0 = clean tone, 1 = pure whisper
+    float vib, vibRate;
+    float speed;      // syllables per second scale
+    float glide;      // pitch ratio across a syllable (>1 rises: whiny)
+    float growl;      // rough amplitude wobble
+};
+
+const float VOWELS[][2] = {{730, 1090}, {530, 1840}, {270, 2290}, {570, 840}, {300, 870}, {660, 1700}};
+
+// one syllable of babble
+void syllable(Buf& b, float start, const VoiceProfile& v, float dur, float pitch, int vowel, float vol, float glide) {
+    size_t s0 = static_cast<size_t>(start * RATE), n = static_cast<size_t>(dur * RATE);
+    if (b.size() < s0 + n) b.resize(s0 + n, 0.f);
+    Biquad f1, f2, f3;
+    f1.bandpass(VOWELS[vowel][0] * v.formant, 5.f);
+    f2.bandpass(VOWELS[vowel][1] * v.formant, 7.f);
+    f3.bandpass(2600.f * v.formant, 9.f);
+    float phase = 0.f;
+    for (size_t i = 0; i < n; i++) {
+        float t = static_cast<float>(i) / RATE, k = t / dur;
+        float f = pitch * std::pow(glide, k) * (1.f + v.vib * std::sin(TAU * v.vibRate * t));
+        phase += f / RATE;
+        float x = osc(v.src, phase) * (1.f - v.breath) + noise() * v.breath * 1.6f;
+        if (v.growl > 0.f) x *= 1.f - v.growl * 0.5f * (1.f + std::sin(TAU * 31.f * t + noise() * 0.6f));
+        float y = f1.run(x) * 1.0f + f2.run(x) * 0.7f + f3.run(x) * 0.25f;
+        float env = std::min(1.f, k * 12.f) * std::min(1.f, (1.f - k) * 6.f);
+        b[s0 + i] += y * env * vol * 3.f;
+    }
+}
+
+// a run of syllables; returns the end time
+float babble(Buf& b, float start, const VoiceProfile& v, int syl, float vol, float pitchMul = 1.f, float lenMul = 1.f, int vowel = -1, float glideOverride = 0.f) {
+    float t = start;
+    for (int i = 0; i < syl; i++) {
+        float dur = (0.08f + 0.05f * (noise() * 0.5f + 0.5f)) / v.speed * lenMul;
+        float p = v.pitch * pitchMul * (1.f + 0.12f * noise()) * (i == syl - 1 ? 0.92f : 1.f);
+        syllable(b, t, v, dur, p, vowel >= 0 ? vowel : static_cast<int>((noise() * 0.5f + 0.5f) * 5.99f), vol,
+                 glideOverride > 0.f ? glideOverride : v.glide);
+        t += dur * (1.05f + 0.25f * (noise() * 0.5f + 0.5f));
+    }
+    return t;
+}
+
+void echo(Buf& b, float delay, float fb, int taps) {
+    size_t d = static_cast<size_t>(delay * RATE);
+    size_t n = b.size();
+    b.resize(n + d * taps, 0.f);
+    for (size_t i = d; i < b.size(); i++) b[i] += b[i - d] * fb;
+}
+void robot(Buf& b, float hz) {
+    for (size_t i = 0; i < b.size(); i++) b[i] *= 0.4f + 0.9f * std::sin(TAU * hz * i / RATE);
+}
+// inharmonic metal: bells, clangs, chimes
+void bell(Buf& b, float start, float f, float dur, float vol, float decay = 4.f) {
+    const float R[] = {1.f, 2.76f, 5.4f, 8.93f};
+    for (int i = 0; i < 4; i++) tone(b, start, Wave::Sine, f * R[i], f * R[i], dur / (1.f + i * 0.6f), vol / (1.f + i), decay);
+}
+
+const VoiceProfile VOICES[17] = {
+    {70, 0.7f, Wave::Saw, 0.25f, 0.02f, 5, 0.7f, 0.9f, 0.5f},          // Motherrock: deep rumble
+    {300, 1.4f, Wave::Square, 0.05f, 0.12f, 14, 1.4f, 1.3f, 0.f},       // Saucerzilla: alien warble
+    {110, 0.8f, Wave::Saw, 0.6f, 0.f, 1, 1.f, 1.f, 0.4f},               // Rockworm: gravel hiss
+    {95, 1.f, Wave::Pulse25, 0.1f, 0.f, 1, 1.f, 1.f, 0.f},              // Dreadnought: ship's PA (ring-modded)
+    {45, 0.6f, Wave::Saw, 0.15f, 0.05f, 0.7f, 0.5f, 0.7f, 0.2f},        // Maw: deep-sea moan
+    {85, 0.85f, Wave::Saw, 0.1f, 0.015f, 5, 0.85f, 0.95f, 0.15f},       // Zeus: broad, deep, booming
+    {150, 1.f, Wave::Saw, 0.05f, 0.03f, 6, 1.1f, 1.f, 0.f},             // Baron: posh
+    {390, 1.35f, Wave::Pulse25, 0.05f, 0.06f, 9, 1.6f, 1.4f, 0.f},      // Snivelton: nasal, whiny, rising
+    {75, 0.8f, Wave::Saw, 0.3f, 0.01f, 4, 0.7f, 0.9f, 0.3f},            // Odin: old, gravelly
+    {330, 1.15f, Wave::Tri, 0.05f, 0.05f, 6, 0.9f, 1.05f, 0.f},         // Hera: regal, operatic
+    {120, 0.9f, Wave::Saw, 0.85f, 0.f, 1, 0.8f, 0.9f, 0.f},             // Anubis: a whisper
+    {200, 1.6f, Wave::Pulse12, 0.2f, 0.3f, 40, 2.f, 1.f, 0.f},          // Hive Queen: buzzing chitter
+    {80, 1.f, Wave::Square, 0.05f, 0.f, 1, 0.9f, 1.f, 0.f},             // Colossus: robot (ring-modded)
+    {110, 0.75f, Wave::Sine, 0.05f, 0.03f, 3, 0.4f, 1.6f, 0.f},         // Starwhale: song
+    {160, 0.9f, Wave::Sine, 0.5f, 0.08f, 4, 0.5f, 0.8f, 0.f},           // Ghost ship: wailing
+    {500, 1.5f, Wave::Tri, 0.f, 0.f, 1, 1.2f, 1.1f, 0.f},               // Mirror: glassy (played backwards)
+    {60, 0.7f, Wave::Saw, 0.7f, 0.02f, 3, 0.6f, 0.9f, 0.6f},            // Solaris: roaring
+};
+
+Buf voiceCue(int k, BossCue cue) {
+    const VoiceProfile& v = VOICES[k];
+    Buf b;
+    switch (cue) {
+        case BossCue::Talk: babble(b, 0.f, v, 6 + static_cast<int>((noise() * 0.5f + 0.5f) * 4.f), 0.5f); break;
+        case BossCue::Shout: babble(b, 0.f, v, 3, 0.8f, 1.25f, 2.2f, 0); break;
+        case BossCue::Hurt: babble(b, 0.f, v, 2, 0.7f, 1.4f, 1.4f, 3, 0.6f); break;
+        default: break;
+    }
+    if (cue == BossCue::Signature) {
+        switch (k) {
+            case 0:   // Motherrock: the ground itself growls
+                tone(b, 0, Wave::Saw, 55, 35, 1.2f, 0.6f, 1.5f, 0.05f, 0.1f, 7.f); noiseBurst(b, 0, 1.2f, 0.7f, 0.05f, 0.01f, 1.5f);
+                babble(b, 0.1f, v, 2, 0.6f, 0.8f, 3.f, 0); break;
+            case 1:   // Saucerzilla: theremin swoop
+                tone(b, 0, Wave::Sine, 300, 1400, 0.9f, 0.45f, 0.6f, 0.01f, 0.08f, 9.f); tone(b, 0.3f, Wave::Sine, 1400, 500, 0.6f, 0.3f, 1.f, 0.01f, 0.08f, 11.f); break;
+            case 2:   // Rockworm: gravel landslide
+                for (int i = 0; i < 12; i++) noiseBurst(b, i * 0.06f, 0.12f, 0.6f, 0.2f, 0.05f, 6.f);
+                noiseBurst(b, 0, 0.9f, 0.4f, 0.6f, 0.9f, 2.f, true); break;
+            case 3:   // Dreadnought: klaxon, hydraulics and a hull-shaking clank
+                for (int i = 0; i < 3; i++) { tone(b, i * 0.42f, Wave::Square, 330, 330, 0.2f, 0.5f, 0.3f); tone(b, i * 0.42f + 0.2f, Wave::Square, 247, 247, 0.2f, 0.5f, 0.3f); }
+                noiseBurst(b, 0.05f, 0.7f, 0.5f, 0.8f, 0.9f, 2.f, true);
+                bell(b, 1.25f, 62.f, 0.9f, 0.9f, 3.f); noiseBurst(b, 1.25f, 0.3f, 0.9f, 0.4f, 0.05f, 6.f);
+                tone(b, 1.25f, Wave::Sine, 60, 30, 0.8f, 0.9f, 2.f); break;
+            case 4:   // Maw: sonar ping from the deep, a groan, bubbles
+                tone(b, 0, Wave::Sine, 1250, 1250, 1.2f, 0.35f, 5.f); tone(b, 0, Wave::Sine, 38, 26, 1.6f, 0.9f, 1.f, 0.3f, 0.04f, 2.f);
+                babble(b, 0.2f, v, 2, 0.7f, 0.8f, 4.f, 4, 0.6f);
+                for (int i = 0; i < 10; i++) { float t0 = 0.3f + i * 0.11f; tone(b, t0, Wave::Sine, 400.f + i * 60.f, 900.f + i * 80.f, 0.05f, 0.12f, 3.f); }
+                echo(b, 0.31f, 0.45f, 3); break;
+            case 5:   // Zeus: thunder, then a booming shout
+                noiseBurst(b, 0, 0.12f, 1.2f, 0.9f, 0.5f, 5.f); noiseBurst(b, 0.05f, 1.6f, 1.f, 0.12f, 0.01f, 2.f);
+                tone(b, 0.05f, Wave::Sine, 70, 30, 1.4f, 0.9f, 2.f);
+                babble(b, 0.4f, v, 3, 0.9f, 1.3f, 2.4f, 0); echo(b, 0.22f, 0.35f, 3); break;
+            case 6:   // Baron: ka-ching, then a posh laugh
+                bell(b, 0, 1568.f, 0.5f, 0.35f, 5.f); bell(b, 0.08f, 2093.f, 0.6f, 0.35f, 5.f); noiseBurst(b, 0, 0.15f, 0.4f, 0.8f, 0.3f, 6.f, true);
+                for (int i = 0; i < 4; i++) syllable(b, 0.4f + i * 0.17f, v, 0.13f, v.pitch * (1.3f - i * 0.06f), 3, 0.7f, 0.85f);
+                break;
+            case 7:   // Snivelton: a long, nasal, rising "nyeeeeeh" and a sniffle
+                syllable(b, 0, v, 1.1f, v.pitch * 0.9f, 1, 0.8f, 1.7f);
+                noiseBurst(b, 1.15f, 0.12f, 0.4f, 0.3f, 0.6f, 4.f, true); noiseBurst(b, 1.3f, 0.12f, 0.4f, 0.3f, 0.6f, 4.f, true); break;
+            case 8:   // Odin: war horn and a raven
+                tone(b, 0, Wave::Saw, 98, 98, 0.9f, 0.5f, 0.6f, 0.15f, 0.01f, 4.f); tone(b, 0.75f, Wave::Saw, 147, 140, 0.9f, 0.5f, 1.f, 0.1f, 0.01f, 4.f);
+                for (int i = 0; i < 2; i++) { tone(b, 1.5f + i * 0.22f, Wave::Pulse12, 900, 600, 0.16f, 0.35f, 2.f, 0.005f, 0.05f, 40.f); noiseBurst(b, 1.5f + i * 0.22f, 0.16f, 0.3f, 0.5f, 0.4f, 3.f, true); }
+                break;
+            case 9:   // Hera: a peacock's shriek and a harp
+                for (int i = 0; i < 2; i++) tone(b, i * 0.3f, Wave::Saw, 700, 1500, 0.25f, 0.3f, 2.f, 0.01f, 0.04f, 25.f);
+                for (int i = 0; i < 10; i++) tone(b, 0.65f + i * 0.045f, Wave::Tri, midiHz(72 + i * 2), midiHz(72 + i * 2), 0.5f, 0.2f, 4.f);
+                break;
+            case 10:  // Anubis: rushing sand and a temple gong
+                noiseBurst(b, 0, 1.2f, 0.6f, 0.05f, 0.7f, 1.f, true); bell(b, 0.3f, 110.f, 1.6f, 0.8f, 2.f);
+                babble(b, 0.4f, v, 4, 0.6f, 0.8f, 1.5f); break;
+            case 11:  // Hive Queen: the swarm wakes up
+                for (int i = 0; i < 7; i++) tone(b, i * 0.03f, Wave::Pulse12, 120.f + i * 9.f, 240.f + i * 15.f, 1.2f, 0.12f, 1.f, 0.05f, 0.1f, 30.f + i * 3.f);
+                for (int i = 0; i < 8; i++) noiseBurst(b, 0.2f + i * 0.09f, 0.03f, 0.5f, 0.9f, 0.9f, 8.f, true);
+                break;
+            case 12:  // Colossus: servos spin up, then a huge clang
+                tone(b, 0, Wave::Saw, 200, 1200, 0.7f, 0.2f, 0.5f, 0.05f); tone(b, 0, Wave::Square, 100, 600, 0.7f, 0.1f, 0.5f, 0.05f);
+                bell(b, 0.7f, 70.f, 1.1f, 1.f, 2.5f); noiseBurst(b, 0.7f, 0.25f, 1.f, 0.5f, 0.05f, 6.f); break;
+            case 13:  // Starwhale: song
+                tone(b, 0, Wave::Sine, 180, 420, 0.8f, 0.5f, 0.3f, 0.2f, 0.02f, 3.f); tone(b, 0.7f, Wave::Sine, 420, 140, 1.f, 0.5f, 0.6f, 0.1f, 0.03f, 4.f);
+                tone(b, 0, Wave::Tri, 90, 210, 0.8f, 0.2f, 0.3f, 0.2f); echo(b, 0.35f, 0.4f, 3); break;
+            case 14:  // Ghost ship: a howl through torn sails and a tolling bell
+                noiseBurst(b, 0, 1.6f, 0.5f, 0.02f, 0.1f, 0.6f); tone(b, 0, Wave::Sine, 300, 520, 1.4f, 0.3f, 0.6f, 0.3f, 0.06f, 5.f);
+                bell(b, 0.2f, 196.f, 1.4f, 0.6f, 2.5f); echo(b, 0.27f, 0.4f, 3); break;
+            case 15:  // Mirror: a chime cascade, played backwards
+                for (int i = 0; i < 8; i++) bell(b, i * 0.07f, 880.f * std::pow(1.122f, i), 0.6f, 0.25f, 5.f);
+                std::reverse(b.begin(), b.end()); break;
+            case 16:  // Solaris: a solar flare roar
+                noiseBurst(b, 0, 1.5f, 1.f, 0.01f, 0.3f, 1.f); tone(b, 0, Wave::Saw, 45, 90, 1.5f, 0.5f, 1.f, 0.2f, 0.05f, 3.f);
+                babble(b, 0.2f, v, 2, 0.5f, 0.9f, 3.f, 0); break;
+            default: babble(b, 0.f, v, 3, 0.8f); break;
+        }
+    }
+    if (k == 3 || k == 12) robot(b, k == 3 ? 70.f : 110.f);
+    if (k == 15 && cue != BossCue::Signature) std::reverse(b.begin(), b.end());
+    if ((k == 5 || k == 14 || k == 13) && cue != BossCue::Signature) echo(b, 0.2f, 0.35f, 2);
+    return b;
+}
+
 }  // namespace
 
 void Audio::init() {
@@ -190,6 +368,7 @@ void Audio::init() {
     m_ufoLoop->setLooping(true);
     m_musicSnd = std::make_unique<sf::Sound>(m_music[0]);
     m_musicSnd->setLooping(true);
+    initBossVoices();
     m_ready = true;
 }
 
@@ -252,4 +431,29 @@ void Audio::setVolumes(int music, int sfx) {
     m_musicSnd->setVolume(m_muted ? 0.f : m_musicVol * m_musicMaster);
     m_laserLoop->setVolume(70.f * m_sfxMaster);
     m_ufoLoop->setVolume(45.f * m_sfxMaster);
+}
+
+void Audio::initBossVoices() {
+    for (int k = 0; k < BOSS_VOICE_COUNT; k++)
+        for (int c = 0; c < static_cast<int>(BossCue::COUNT); c++)
+            load(m_bossBuf[k][c], voiceCue(k, static_cast<BossCue>(c)), 1.1f);
+    for (int i = 0; i < 6; i++) {
+        auto s = std::make_unique<sf::Sound>(m_bossBuf[0][0]);
+        s->setRelativeToListener(true);   // panned by position, no distance fade
+        s->setAttenuation(0.f);
+        m_bossVoices.push_back(std::move(s));
+    }
+}
+
+void Audio::bossCue(int kind, BossCue cue, float volume, float pan, float pitch) {
+    if (!m_ready || m_muted || kind < 0 || kind >= BOSS_VOICE_COUNT) return;
+    auto& v = m_bossVoices[m_bossNext];
+    m_bossNext = (m_bossNext + 1) % m_bossVoices.size();
+    v->stop();
+    v->setBuffer(m_bossBuf[kind][static_cast<size_t>(cue)]);
+    v->setVolume(volume * m_sfxMaster);
+    v->setPitch(pitch);
+    pan = std::clamp(pan, -1.f, 1.f);
+    v->setPosition({pan, 0.f, -std::sqrt(std::max(0.f, 1.f - pan * pan)) - 0.01f});
+    v->play();
 }

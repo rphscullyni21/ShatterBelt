@@ -198,6 +198,71 @@ void Game::drawShipShape(gfx::VA& va, gfx::VA& glow, sf::Vector2f pos, float ang
         gfx::tri(va, pos + dir(angle) * r * 1.6f, pos + dir(angle + 18.f) * r * 1.15f, pos + dir(angle - 18.f) * r * 1.15f, A(accent));
         return;
     }
+    // ---- the sci-fi nod skins (original designs)
+    auto oval = [](float rx, float ry, int n = 18) {   // an ellipse as polygon points, rotatable with the ship
+        std::vector<sf::Vector2f> v;
+        for (int i = 0; i < n; i++) v.push_back({std::cos(i * 2 * PI / n) * rx, std::sin(i * 2 * PI / n) * ry});
+        return v;
+    };
+    auto shape = [&](sf::Vector2f at, const std::vector<sf::Vector2f>& pts, sf::Color c, float k = 1.f) {
+        gfx::poly(va, P(at.x, at.y), pts, angle, r * k, A(c), A(mix(c, sf::Color::White, 0.12f)));
+    };
+    if (sk.style == SkinStyle::Hauler) {   // a scrappy delivery hauler: cargo box, bubble cab, one big engine
+        sf::Color dark = scale(body, 0.6f);
+        gfx::glow(glow, pos, r * 2.3f, util::alpha(body, 22.f * a / 255.f));
+        gfx::glow(glow, P(-1.15f, 0.f), r * 0.6f, A(sk.flame, 0.6f), 10);
+        gfx::quad(va, P(-0.95f, -0.3f), P(-0.7f, -0.3f), P(-0.7f, 0.3f), P(-0.95f, 0.3f), A(sf::Color(70, 70, 80)));   // engine bell
+        gfx::quad(va, P(-0.75f, -0.6f), P(0.25f, -0.6f), P(0.25f, 0.6f), P(-0.75f, 0.6f), A(body));                    // cargo box
+        gfx::line(va, P(-0.25f, -0.6f), P(-0.25f, 0.6f), std::max(1.f, r * 0.06f), A(dark));
+        gfx::line(va, P(-0.7f, 0.f), P(0.2f, 0.f), std::max(1.f, r * 0.08f), A(accent));                                 // company stripe
+        shape({0.45f, 0.f}, oval(0.5f, 0.5f), body);                                                                     // rounded cab
+        shape({0.55f, 0.f}, oval(0.28f, 0.34f), sf::Color(90, 200, 220));                                                // windshield
+        gfx::circle(va, P(-0.5f, -0.38f), std::max(1.f, r * 0.1f), A(sf::Color(90, 200, 220)), 8);                      // porthole
+        gfx::tri(va, P(-0.6f, 0.6f), P(-0.2f, 0.6f), P(-0.75f, 0.95f), A(dark));                                         // little fins
+        gfx::tri(va, P(-0.6f, -0.6f), P(-0.2f, -0.6f), P(-0.75f, -0.95f), A(dark));
+        return;
+    }
+    if (sk.style == SkinStyle::Junker) {   // a mad inventor's junk saucer: lopsided, patched, pipes everywhere
+        gfx::glow(glow, pos, r * 2.4f, util::alpha(accent, 30.f * a / 255.f));
+        for (int e = -1; e <= 1; e += 2) {
+            gfx::line(va, P(-0.6f, e * 0.35f), P(-1.2f, e * 0.45f), std::max(1.5f, r * 0.16f), A(sf::Color(90, 80, 70)));   // exhaust pipes
+            gfx::glow(glow, P(-1.25f, e * 0.45f), r * 0.35f, A(sk.flame, 0.6f), 8);
+        }
+        shape({0.f, 0.f}, oval(1.15f, 0.8f, 16), body);
+        shape({-0.35f, 0.35f}, oval(0.35f, 0.25f, 8), mix(body, sf::Color(140, 90, 60), 0.5f));   // rusty patch
+        shape({0.2f, -0.45f}, oval(0.3f, 0.2f, 8), scale(body, 0.75f));                           // another patch
+        gfx::line(va, P(-0.2f, -0.75f), P(0.5f, 0.6f), std::max(1.f, r * 0.12f), A(sf::Color(170, 170, 160)));   // duct tape
+        shape({0.35f, 0.05f}, oval(0.42f, 0.38f, 14), sf::Color(110, 190, 160));                   // bubble cockpit
+        gfx::line(va, P(-0.1f, 0.6f), P(-0.4f, 1.15f), std::max(1.f, r * 0.05f), A(sf::Color(200, 200, 200)));   // bent antenna
+        gfx::circle(va, P(-0.4f, 1.15f), std::max(1.f, r * 0.1f), A(sf::Color(255, 80, 80)), 8);
+        gfx::tri(va, P(1.5f, 0.f), P(1.15f, 0.2f), P(1.15f, -0.2f), A(accent));                      // where the gun points
+        return;
+    }
+    if (sk.style == SkinStyle::Cruiser) {   // a stately exploration cruiser with a glowing ring drive
+        gfx::glow(glow, pos, r * 2.4f, util::alpha(accent, 28.f * a / 255.f));
+        gfx::poly(va, pos, {{1.45f, 0.f}, {0.6f, -0.32f}, {-0.9f, -0.26f}, {-1.1f, 0.f}, {-0.9f, 0.26f}, {0.6f, 0.32f}}, angle, r, A(body), A(mix(body, sf::Color::White, 0.2f)));
+        gfx::line(va, P(0.9f, 0.f), P(-0.8f, 0.f), std::max(1.f, r * 0.08f), A(accent));
+        gfx::ring(va, pos, r * 0.82f, std::max(2.f, r * 0.16f), A(scale(body, 0.75f)), 24);        // the ring drive
+        gfx::ring(glow, pos, r * 0.82f, std::max(2.f, r * 0.1f), A(accent, 0.7f), 24);
+        for (int i = 0; i < 4; i++) gfx::circle(va, pos + dir(angle + 45.f + i * 90.f) * r * 0.82f, std::max(1.f, r * 0.1f), A(accent), 8);
+        gfx::circle(va, P(0.95f, 0.f), std::max(1.f, r * 0.14f), A(sf::Color(150, 220, 255)), 10);      // bridge dome
+        gfx::glow(glow, P(-1.1f, 0.f), r * 0.5f, A(sk.flame, 0.6f), 10);
+        return;
+    }
+    if (sk.style == SkinStyle::Rocket) {   // a pulp-magazine rocket: fins, portholes, red nose cone
+        gfx::glow(glow, pos, r * 2.3f, util::alpha(body, 22.f * a / 255.f));
+        for (int e = -1; e <= 1; e += 2)
+            gfx::tri(va, P(-0.3f, e * 0.3f), P(-1.05f, e * 0.95f), P(-0.95f, e * 0.25f), A(accent));          // swept fins
+        shape({-0.05f, 0.f}, oval(1.05f, 0.38f, 20), body);
+        gfx::tri(va, P(1.45f, 0.f), P(0.75f, -0.3f), P(0.75f, 0.3f), A(accent));                                // nose cone
+        for (int i = 0; i < 3; i++) {
+            gfx::circle(va, P(0.45f - i * 0.4f, 0.f), std::max(1.f, r * 0.13f), A(sf::Color(60, 60, 70)), 10);
+            gfx::circle(va, P(0.45f - i * 0.4f, 0.f), std::max(1.f, r * 0.08f), A(sf::Color(150, 220, 255)), 10);
+        }
+        gfx::line(va, P(-0.95f, 0.f), P(-1.2f, 0.f), std::max(1.f, r * 0.2f), A(sf::Color(90, 90, 100)));
+        gfx::glow(glow, P(-1.25f, 0.f), r * 0.5f, A(sk.flame, 0.6f), 10);
+        return;
+    }
     static const sf::Vector2f HULL[] = {
         {1.35f, 0.f}, {0.55f, -0.26f}, {0.15f, -0.34f}, {-0.5f, -0.98f}, {-0.78f, -0.94f}, {-0.55f, -0.42f},
         {-0.86f, -0.34f}, {-0.72f, 0.f}, {-0.86f, 0.34f}, {-0.55f, 0.42f}, {-0.78f, 0.94f}, {-0.5f, 0.98f},
@@ -599,8 +664,10 @@ void Game::drawWorld() {
                 }
                 break;
             }
-            default: drawBossEx(b, bp, look, enraged); break;
+            case BossKind::Dreadnought: case BossKind::Maw: case BossKind::Zeus: case BossKind::Baron: drawBossEx(b, bp, look, enraged); break;
+            default: drawBoss3(b, bp, look, enraged); break;
         }
+        drawBossShared(b);
     }
 
     // ---- ships (one solo, two in co-op)
@@ -924,6 +991,7 @@ void Game::drawHud() {
     buff("WINGMAN", m_ghostT, sf::Color(140, 220, 255));
 
     if (m_boss) text(m_boss->name, {W / 2, 30.f}, 12, sf::Color(255, 120, 120), 0.5f, 2.f);
+    drawBossBubble();
 
     if (m_demo && std::fmod(m_time, 1.f) < 0.6f) text("DEMO - PRESS ANY KEY", {W / 2, 96.f}, 14, sf::Color(255, 140, 0), 0.5f, 2.f);
 

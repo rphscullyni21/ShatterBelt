@@ -49,7 +49,7 @@ Game::Game(const Options& opt) : m_opt(opt) {
         m_state = State::Title;
         for (int i = 0; i < 7; i++) m_rocks.push_back(makeRock(irand(1, 3), RockKind::Normal, {frand(0, W), frand(0, H)}, randDir() * frand(20, 60)));
         m_audio.music(Track::Main, 40.f);
-        if (m_opt.hangarTab >= 0) { m_state = State::Hangar; m_hangarTab = m_opt.hangarTab; m_hangarSel = 2; }
+        if (m_opt.hangarTab >= 0) { m_state = State::Hangar; m_hangarTab = m_opt.hangarTab; m_hangarSel = m_hangarTab == 1 ? m_save.skin : 2; }
         if (m_opt.screen == "settings") openSettings(State::Title);
         if (m_opt.screen == "achievements") m_state = State::Achievements;
     }
@@ -95,6 +95,15 @@ void Game::newRun(bool demo) {
     if (m_mode == Mode::Daily) util::rng().seed(static_cast<unsigned>(todayDate()));   // same opening for everyone today
     else util::rng().seed(std::random_device{}());
     loadScores();
+    // boss order: the Motherrock opens (it's in the lore), the other sixteen come shuffled, no repeats
+    m_bossOrder.clear();
+    for (int i = 1; i < BOSS_KINDS; i++) m_bossOrder.push_back(i);
+    for (int i = static_cast<int>(m_bossOrder.size()) - 1; i > 0; i--) std::swap(m_bossOrder[i], m_bossOrder[irand(0, i)]);
+    m_bossOrder.insert(m_bossOrder.begin(), 0);
+    if (m_opt.boss >= 0 && m_opt.boss < BOSS_KINDS) {
+        m_bossOrder.erase(std::find(m_bossOrder.begin(), m_bossOrder.end(), m_opt.boss));
+        m_bossOrder.insert(m_bossOrder.begin(), m_opt.boss);
+    }
     m_stats = RunStats{};
     m_goSel = 0;
     m_muts = 0;
@@ -1030,6 +1039,8 @@ void Game::useBomb(int p) {
     for (auto& b : m_bullets)
         if (b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk) { b.dead = true; sparks(b.pos, 3, sf::Color(255, 120, 255), 150, 0.3f); }
     bool big = m_perks.L(Perk::BigBoom) > 0;
+    if (m_boss)   // the blast wipes out the boss's little helpers too
+        for (auto& m : m_boss->mins) if (!m.solid && !m.dead) { m.dead = true; explosion(m.pos, m.r * 2.f, sf::Color(255, 200, 140)); addScore(50, m.pos); }
     if (m_boss) damageBoss(m_boss->maxHp * (big ? 0.16f : 0.08f), m_boss->pos);
     if (big && m_odT <= 0.f) m_meter = std::min(1.f, m_meter + 0.3f);
     shout("KABOOM!", sf::Color(255, 120, 40));
@@ -1466,12 +1477,9 @@ void Game::takePrize(Prize& pr) {
 
 void Game::spawnBoss(int cycle) {
     Boss b;
-    // the rotation mixes the old guard with the newer bosses so a run sees variety early
-    static const BossKind ORDER[BOSS_KINDS] = {BossKind::MotherRock, BossKind::Dreadnought, BossKind::Maw, BossKind::Saucerzilla,
-                                               BossKind::Zeus, BossKind::RockWorm, BossKind::Baron};
     int level = cycle / BOSS_KINDS;
     float hpMul = 1.f + level * 0.6f;
-    b.kind = ORDER[cycle % BOSS_KINDS];
+    b.kind = m_bossOrder.size() == BOSS_KINDS ? static_cast<BossKind>(m_bossOrder[cycle % BOSS_KINDS]) : BossKind::MotherRock;
     b.enter = 0.f;
     switch (b.kind) {
         case BossKind::MotherRock:
@@ -1500,7 +1508,8 @@ void Game::spawnBoss(int cycle) {
                 b.shape.push_back({std::cos(a) * frand(0.8f, 1.f), std::sin(a) * frand(0.8f, 1.f)});
             }
             break;
-        default: spawnBossEx(b, hpMul); break;
+        case BossKind::Dreadnought: case BossKind::Maw: case BossKind::Zeus: case BossKind::Baron: spawnBossEx(b, hpMul); break;
+        default: spawnBoss3(b, hpMul); break;
     }
     if (level > 0) b.name += " MK" + std::to_string(level + 1);
     b.hp = b.maxHp;
@@ -1510,11 +1519,12 @@ void Game::spawnBoss(int cycle) {
 void Game::damageBoss(float dmg, sf::Vector2f at) {
     if (!m_boss) return;
     Boss& b = *m_boss;
-    if (b.enter < 1.f || b.dying) {
+    if (b.enter < 1.f || b.dying || b.phased) {
         if (chance(0.3f)) sparks(at, 3, sf::Color(150, 150, 150), 150, 0.2f);
         return;
     }
     b.hp -= dmg;
+    bossOuch();
     b.flash = 0.06f;
     static float lastHit = -1.f;
     if (dmg >= 0.5f || m_time - lastHit > 0.1f) {
@@ -1526,6 +1536,8 @@ void Game::damageBoss(float dmg, sf::Vector2f at) {
         b.dying = true;
         b.dieT = 0.f;
         b.beamOn = b.beamWarn = 0.f;
+        b.phased = false;
+        bossDeathLine();
         m_audio.play(Sfx::BossRoar, 100.f, 1.3f);
         m_slowmo = 1.2f;
         shake(0.7f);
@@ -1534,6 +1546,7 @@ void Game::damageBoss(float dmg, sf::Vector2f at) {
 
 void Game::updateBoss(float dt) {
     Boss& b = *m_boss;
+    updateBossShared(b, dt);
     b.t += dt;
     b.flash = std::max(0.f, b.flash - dt);
     b.mouth = std::max(0.f, b.mouth - dt * 1.5f);
@@ -1630,7 +1643,7 @@ void Game::updateBoss(float dt) {
                     shake(0.2f);
                 } else {
                     b.chargeT = 0.7f;
-                    m_audio.play(Sfx::Warning, 50.f, 1.5f);
+                    bossCue(BossCue::Signature, 110.f);
                 }
             }
             if (enraged && std::fmod(b.t, 0.2f) < dt)
@@ -1675,7 +1688,7 @@ void Game::updateBoss(float dt) {
                     b.attack = (b.attack + irand(1, 3)) % 4;
                     b.attackT = enraged ? 1.6f : 2.5f;
                     if (b.attack == 0) b.spiralT = 2.4f;
-                    else if (b.attack == 1) { b.beamWarn = 1.1f; b.beamAngle = angleOf(s.pos - b.pos); m_audio.play(Sfx::Warning, 40.f, 2.f); }
+                    else if (b.attack == 1) { b.beamWarn = 1.1f; b.beamAngle = angleOf(s.pos - b.pos); bossCue(BossCue::Signature, 110.f); }
                     else if (b.attack == 2) {
                         if (m_ufos.size() < 4) { spawnUfo(true); spawnUfo(false); }
                         m_audio.play(Sfx::BossRoar, 50.f, 2.f);
@@ -1729,7 +1742,7 @@ void Game::updateBoss(float dt) {
                         auto& sg = b.segs[irand(0, static_cast<int>(b.segs.size()) - 1)];
                         m_newRocks.push_back(makeRock(1, RockKind::Angry, sg.pos, randDir() * 120.f));
                     }
-                    m_audio.play(Sfx::BossRoar, 50.f, 1.8f);
+                    bossCue(BossCue::Signature, 110.f);
                 } else {
                     int n = enraged ? 9 : 7;
                     float base = angleOf(s.pos - b.pos);
@@ -1744,7 +1757,8 @@ void Game::updateBoss(float dt) {
             }
             break;
         }
-        default: updateBossEx(b, dt, s, enraged); break;
+        case BossKind::Dreadnought: case BossKind::Maw: case BossKind::Zeus: case BossKind::Baron: updateBossEx(b, dt, s, enraged); break;
+        default: updateBoss3(b, dt, s, enraged); break;
     }
 }
 
@@ -2056,6 +2070,15 @@ void Game::collisions() {
         if (b.dead || !m_boss) continue;
         auto hitBoss = [&](sf::Vector2f n) { if (b.pierce >= 50) b.dead = true; else hitOnce(n); };   // rail slugs pierce rocks, not bosses
         Boss& bo = *m_boss;
+        if (hitBossMinion(b) && b.dead) continue;
+        if (bo.kind == BossKind::Mirror && bo.reflect > 0.f && len(b.pos - bo.pos) < 70.f + b.r && !bo.dying) {   // the Mirror sends it back
+            b.kind = BulletKind::Enemy;
+            b.vel = -b.vel * 0.75f;
+            b.col = sf::Color(170, 235, 255);
+            b.life = 3.f; b.age = 0.f; b.pierce = 0; b.r = std::max(b.r, 4.f);
+            sparks(b.pos, 5, sf::Color(200, 240, 255), 180, 0.25f);
+            continue;
+        }
         if (bo.kind == BossKind::Saucerzilla) {
             sf::Vector2f d = b.pos - bo.pos;
             if ((d.x * d.x) / (150.f * 150.f) + (d.y * d.y) / (50.f * 50.f) < 1.f) { damageBoss(b.dmg, b.pos); hitBoss(norm(d)); }
@@ -2096,7 +2119,7 @@ void Game::collideShip(int p, bool ram) {
         if (len(u.pos - s.pos) < s.r + 20.f) { if (ram) damageUfo(u, 99.f); else { damageUfo(u, 99.f); killShip(p); } }
         if (!s.alive) return;
     }
-    if (m_boss && !m_boss->dying) {
+    if (m_boss && !m_boss->dying && !m_boss->phased) {
         Boss& b = *m_boss;
         bool touch = false;
         if (b.kind == BossKind::Saucerzilla) {

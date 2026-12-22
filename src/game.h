@@ -102,6 +102,7 @@ struct SaveData {              // persists between runs
     long lifetimeKills = 0, lifetimeOd = 0, lifetimeShards = 0;
     long xp = 0;
     int wormhole = 0;   // 0 none, 1 Wormhole Drive, 2 Mk II
+    unsigned bossesBeaten = 0;   // bitmask of BossKind, all runs
 };
 
 struct RunPerks {   // bought from the level-up pop-up, reset every run
@@ -135,8 +136,23 @@ struct Prize {   // what pops out of an opened loot box: fly over it to take it
 
 struct Segment { sf::Vector2f pos; float r, hp, flash = 0.f; };
 
-enum class BossKind { MotherRock, Saucerzilla, RockWorm, Dreadnought, Maw, Zeus, Baron };
-constexpr int BOSS_KINDS = 7;
+enum class BossKind { MotherRock, Saucerzilla, RockWorm, Dreadnought, Maw, Zeus, Baron,
+                      Snivelton, Odin, Hera, Anubis, HiveQueen, Colossus, Starwhale, GhostShip, Mirror, Solaris };
+constexpr int BOSS_KINDS = 17;
+
+// boss helpers that can be shot (ravens, scarabs, drones, eggs, fists...) and expanding ring hazards
+struct Minion {
+    sf::Vector2f pos, vel;
+    float hp = 1.f, r = 10.f, t = 0.f, a = 0.f, flash = 0.f;
+    int kind = 0;
+    bool dead = false, solid = false;   // solid: bullets bounce off, it can't be destroyed
+};
+struct RingHaz {
+    sf::Vector2f pos;
+    float r, grow, width, life, warn = 0.f;
+    bool filled = false;   // filled: everything inside is hit when the warning runs out
+    sf::Color col;
+};
 
 // a telegraphed hazard line (Zeus's lightning, the Baron's stock-crash chart): warn first, then live
 struct Strike { std::vector<sf::Vector2f> pts; float warn, on, width; sf::Color col; };
@@ -159,6 +175,14 @@ struct Boss {
     std::vector<Strike> strikes;            // Zeus / Baron
     float suck = 0.f, lash = 0.f, lashWarn = 0.f;   // The Maw
     float volleyT = 0.f; int volley = 0;    // Dreadnought broadside
+    std::vector<Minion> mins;
+    std::vector<RingHaz> rings;
+    bool phased = false;                    // Ghost Ship: can't be hit while faded out
+    float reflect = 0.f;                    // Mirror: bullets bounce back while > 0
+    float v[4] = {0.f, 0.f, 0.f, 0.f};      // per-boss scratch
+    std::string say; float sayT = 0.f;      // speech bubble
+    float hurtT = 0.f, ambT = 3.f;          // voice cooldowns
+    bool spoke = false;                     // intro line done
     bool dying = false;
     float dieT = 0.f;
 };
@@ -240,6 +264,7 @@ struct Options {
     bool bot = false;           // testing: a real run flown by the autopilot
     float endAfter = -1.f;      // testing: end the run after this many seconds
     int evo = -1;               // testing: start the run with this evolution
+    int boss = -1;              // testing: the first boss of the run is this BossKind
     int prize = -1;             // testing: first loot box comes at once and holds this prize
     bool prizeTest = false;
     std::string screen;         // testing: "settings" or "achievements"
@@ -357,7 +382,20 @@ private:
     void spawnPickup(sf::Vector2f pos, std::optional<PickKind> kind = std::nullopt);
     void collect(Pickup& p);
     void spawnBoss(int cycle);
-    void spawnBossEx(Boss& b, float hpMul);                  // bosses2.cpp: the four newer bosses
+    void spawnBossEx(Boss& b, float hpMul);
+    void spawnBoss3(Boss& b, float hpMul);                   // bosses3.cpp: the ten after those
+    void updateBoss3(Boss& b, float dt, Ship& s, bool enraged);
+    void drawBoss3(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool enraged);
+    void updateBossShared(Boss& b, float dt);                // minions, ring hazards, voice, speech
+    void drawBossShared(const Boss& b);
+    void drawBossBubble();
+    void bossSay(const std::string& line, BossCue cue = BossCue::Talk);
+    void bossCue(BossCue cue, float vol = 100.f);
+    void slapShip(int p, sf::Vector2f from);
+    void bossOuch();
+    void bossDeathLine();
+    bool hitBossMinion(Bullet& b);
+    std::vector<int> m_bossOrder;                  // bosses2.cpp: the four newer bosses
     void updateBossEx(Boss& b, float dt, Ship& s, bool enraged);
     void drawBossEx(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool enraged);
     bool bossBodyHit(sf::Vector2f p, float r) const;          // is a circle touching the boss's body?

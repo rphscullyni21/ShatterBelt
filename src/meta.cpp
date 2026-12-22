@@ -4,6 +4,7 @@
  *   game modes, achievements, the settings screen and the save file.
  */
 #include <algorithm>
+#include <bit>
 #include <ctime>
 #include <fstream>
 #include <random>
@@ -344,6 +345,15 @@ void Game::onBossKilled(BossKind k) {
     if (k == BossKind::RockWorm) unlock(Ach::WormFood);
     m_stats.bosses++;
     if (m_mode == Mode::BossRush && m_stats.bosses >= 3) unlock(Ach::BossRusher);
+    if (m_demo) return;
+    m_save.bossesBeaten |= 1u << static_cast<int>(k);
+    auto beaten = [&](BossKind b) { return (m_save.bossesBeaten >> static_cast<int>(b)) & 1u; };
+    if (m_mode == Mode::Arcade && m_stats.bosses >= 3) unlock(Ach::SpecialDelivery);
+    if (k == BossKind::Mirror) unlock(Ach::MadScience);
+    if (k == BossKind::Snivelton) unlock(Ach::Snivelled);
+    if (beaten(BossKind::Zeus) && beaten(BossKind::Odin) && beaten(BossKind::Hera) && beaten(BossKind::Anubis)) unlock(Ach::Pantheon);
+    if (std::popcount(m_save.bossesBeaten) >= 10) unlock(Ach::BossCollector);
+    writeSave();
 }
 
 void Game::drawLevelBar(sf::Vector2f pos, float width) {
@@ -534,10 +544,12 @@ void Game::drawAchievements() {
     gfx::rect(m_top, {120.f, 100.f}, {W - 240.f, 548.f}, sf::Color(10, 10, 25, 220));
     gfx::rect(m_top, {120.f, 100.f}, {W - 240.f, 3.f}, hsv(m_time * 100.f, 0.7f, 1.f));
     int n = static_cast<int>(Ach::COUNT), got = 0;
-    for (int i = 0; i < n; i++) {
+    const int SHOWN = 13;
+    int off = std::clamp(m_achScroll, 0, std::max(0, n - SHOWN));
+    for (int i = 0; i < n; i++) got += (m_save.ach >> i) & 1u;
+    for (int i = off; i < std::min(n, off + SHOWN); i++) {
         bool have = (m_save.ach >> i) & 1u;
-        got += have;
-        sf::Vector2f c{160.f, 136.f + i * 40.f};
+        sf::Vector2f c{160.f, 136.f + (i - off) * 40.f};
         gfx::rect(m_top, c - sf::Vector2f{12, 12}, {24.f, 24.f}, have ? sf::Color(255, 200, 60) : sf::Color(45, 45, 65));
         if (have) {
             gfx::line(m_top, c + sf::Vector2f{-6, 0}, c + sf::Vector2f{-1, 6}, 3.f, sf::Color(20, 20, 30));
@@ -549,10 +561,11 @@ void Game::drawAchievements() {
 
     text("ACHIEVEMENTS", {120.f, 56.f}, 28, sf::Color::White, 0.f, 3.f);
     text(std::to_string(got) + " / " + std::to_string(n) + " UNLOCKED", {W - 120.f, 60.f}, 12, sf::Color(255, 200, 60), 1.f, 2.f);
-    for (int i = 0; i < n; i++) {
+    if (n > SHOWN) text(off > 0 ? "^ UP / DOWN TO SCROLL" : "UP / DOWN TO SCROLL  v", {W / 2, 660.f - 24.f}, 8, sf::Color(150, 150, 180), 0.5f);
+    for (int i = off; i < std::min(n, off + SHOWN); i++) {
         const auto& a = ACHIEVEMENTS[i];
         bool have = (m_save.ach >> i) & 1u;
-        float y = 136.f + i * 40.f;
+        float y = 136.f + (i - off) * 40.f;
         text(a.name, {190.f, y - 7.f}, 12, have ? sf::Color::White : sf::Color(150, 150, 170), 0.f);
         text(a.desc, {190.f, y + 10.f}, 8, sf::Color(140, 140, 165), 0.f);
         std::string reward = a.skin >= 0 ? "SKIN: " + std::string(SKINS[a.skin].name) : "+" + std::to_string(a.shards) + " SHARDS";
@@ -979,6 +992,7 @@ void Game::loadSave() {
         else if (key == "lifetime") in >> m_save.lifetimeShards;
         else if (key == "xp") in >> m_save.xp;
         else if (key == "wormhole") in >> m_save.wormhole;
+        else if (key == "bosses") in >> m_save.bossesBeaten;
         else if (key == "up") { for (auto& u : m_save.up) if (!(in >> u)) break; }
         else if (key == "owned") {
             int o = 0;
@@ -998,7 +1012,7 @@ void Game::loadSave() {
 void Game::writeSave() {
     std::ofstream f(SAVE_FILE);
     f << "shards " << m_save.shards << "\nskin " << m_save.skin << "\nskin2 " << m_save.skin2 << "\nach " << m_save.ach
-      << "\nkills " << m_save.lifetimeKills << "\nod " << m_save.lifetimeOd << "\nlifetime " << m_save.lifetimeShards << "\nxp " << m_save.xp << "\nwormhole " << m_save.wormhole << "\nup";
+      << "\nkills " << m_save.lifetimeKills << "\nod " << m_save.lifetimeOd << "\nlifetime " << m_save.lifetimeShards << "\nxp " << m_save.xp << "\nwormhole " << m_save.wormhole << "\nbosses " << m_save.bossesBeaten << "\nup";
     for (int u : m_save.up) f << ' ' << u;
     f << "\nowned";
     for (bool o : m_save.owned) f << ' ' << (o ? 1 : 0);

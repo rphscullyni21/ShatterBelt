@@ -105,7 +105,7 @@ Leave it alone for a few seconds and an attract-mode demo plays itself.
 | Daily Challenge | Two wave mutators stacked on every wave, and the combo changes every day (the title screen shows today's). Each day gets its own high score table. |
 
 ### Achievements
-13 achievements. Some pay out shards, and most unlock a ship skin you can't buy:
+18 achievements. Some pay out shards, and most unlock a ship skin you can't buy:
 | Achievement | How | Reward |
 |---|---|---|
 | First Contact | Destroy your first rock | 25 shards |
@@ -121,6 +121,11 @@ Leave it alone for a few seconds and an attract-mode demo plays itself.
 | Daily Grind | Score 10,000 in a Daily Challenge | 250 shards |
 | Overdriven | Trigger Overdrive 10 times | 150 shards |
 | Hoarder | Earn 5,000 shards in total | Diamond skin |
+| Special Delivery | Beat 3 bosses in one Arcade run | Parcel Hauler skin |
+| Mad Science | Defeat The Mirror | Garage Saucer skin |
+| Pantheon | Defeat Zeus, Odin, Hera and Anubis (across any runs) | Starfarer skin |
+| Boss Collector | Defeat 10 different bosses (across any runs) | Pulp Rocket skin |
+| Snivelled | Make Lord Snivelton stop talking | 300 shards |
 
 ### Pilot levels and level-up perks
 Every kill earns XP at twice its base points (combo multipliers don't count, and wave bonuses count only a little), and XP carries over between runs. Your pilot level and XP bar
@@ -321,8 +326,11 @@ Shards are saved between runs (in `shatterbelt_save.txt`), and you spend them in
 
 **Ship skins** (cosmetic): Standard Issue, The Original (the CS 162 white circle with the red
 line, for old times' sake), Crimson Ace, Stealth, Neon Runner, Gold Plated, Prism (rainbow),
-plus 9 more that you can only unlock with achievements (see below), like Stolen Saucer, Lil
-Motherrock (you're a rock with a face), Ghost and Diamond.
+plus 13 more that you can only unlock with achievements (see below), like Stolen Saucer, Lil
+Motherrock (you're a rock with a face), Ghost and Diamond. Four of them are nods to classic sci-fi
+ship types (all original designs): the **Parcel Hauler** (a scrappy delivery ship), the **Garage
+Saucer** (a mad inventor's junk saucer), the **Starfarer** (a stately exploration cruiser with a
+ring drive) and the **Pulp Rocket** (a 1950s fin-and-porthole rocket).
 
 ### UFOs
 Big saucers spray bullets randomly. Small saucers aim. Both drop loot.
@@ -332,32 +340,62 @@ From wave 3 on, a wave can roll a modifier:
 DISCO INFERNO, GRAVITY WELL, BULLET HELL, MEGA ROCKS, SPEED DEMON, EVERYTHING EXPLODES,
 BOUNCE HOUSE, METEOR SHOWER, PINATA, LIGHTS OUT.
 
-### Bosses (every 5th wave, seven of them, then they come back stronger)
-- **Wave 5: THE MOTHERROCK.** A giant asteroid with a face. Spits rocks, fires rock rings,
-  and charges at you. Gets angry (red eyes) at half health.
-- **Wave 10: THE DREADNOUGHT.** A warship the size of a town. Belly turrets fire broadsides, the
-  bow fires a fan of shots, the hangar launches saucers, and when it's angry the keel cannon
-  charges up and sweeps a beam straight down.
-- **Wave 15: THE MAW.** A space monster that's all teeth. Five swinging tentacles hurt to touch
-  and sometimes lash out at you, a vortex drags you (and the rocks) toward its mouth, and it
-  spits chunks.
-- **Wave 20: SAUCERZILLA.** Mothership with a bullet spiral, a sweeping death ray, and
-  saucer reinforcements.
-- **Wave 25: ZEUS.** An old god riding a storm cloud. Lightning strikes are marked with a thin
-  line a second before they hit, he throws thunderbolts and spins a storm spiral, and when
-  angry he drops a cross of lightning right through where you are. No screen flashes.
-- **Wave 30: THE ROCKWORM.** A giant snake of asteroids. Only the head takes real damage,
-  but you can shoot segments off it (and they turn into rocks).
-- **Wave 35: BARON VON BILLINGS.** A made-up billionaire villain in a gold hover-pod with a top
-  hat and monocle. Coin spirals, slow "eviction notices", lawyer drones, and when he's angry a
-  zig-zag stock-crash chart that turns into a laser.
+### Bosses (every 5th wave, seventeen of them, then they come back stronger)
+The Motherrock always comes first. After that the other sixteen come in a shuffled order, a new
+one every 5 waves with no repeats, until you've met them all and they start coming back as
+stronger "MK2" versions. Boss Rush works the same way, just back to back.
 
-Boss Rush runs through the same seven in the same order.
+Every boss has **its own voice and personality**. The voices are synthesized cartoon-style babble
+(like characters "talking" in old adventure games, no recorded audio), each with its own pitch,
+timbre and speed, and the boss's lines show up in a speech bubble. Each one also has a
+**signature sound** that plays right before its unique attack, so you learn to hear what's coming.
+
+- **THE MOTHERROCK.** A giant asteroid with a face and a deep rumbling growl. Spits rocks, fires
+  rock rings, and charges at you.
+- **SAUCERZILLA.** A mothership with an alien warble. Bullet spirals, a sweeping death ray, saucer
+  reinforcements.
+- **THE ROCKWORM.** A giant snake of asteroids that hisses like gravel. Only the head takes real
+  damage, but you can shoot segments off it (and they turn into rocks).
+- **THE DREADNOUGHT.** A warship the size of a town that sounds like one: klaxons, hydraulics, a
+  booming ship's PA and hull-shaking clanks. Turret broadsides, a bow fan, launches saucers, and a
+  keel cannon that sweeps straight down.
+- **THE MAW.** A space monster that's all teeth. Its deep-sea moans pan around so you can't tell
+  where they're coming from. Get close and its tentacles reach out and **slap** you: a slap knocks
+  your armor clean off and still costs a life (or your shield). It also has a vortex that drags you
+  toward its mouth, and it spits chunks.
+- **ZEUS.** A deep, booming voice and a storm cloud. Lightning strikes are marked with a thin line
+  a second before they hit, thunderbolts, a storm spiral, and a cross of lightning when he's angry.
+  No screen flashes.
+- **BARON VON BILLINGS.** A made-up billionaire villain with a posh laugh. Coin spirals, slow
+  "eviction notices", lawyer drones, and a stock-crash chart that turns into a laser.
+- **LORD SNIVELTON.** A tiny top hat, enormous sideburns and a nasal, whiny voice that never stops
+  complaining about you ("WHY WOULD YOU DO THAT?!", "NOT THE SIDEBURNS!"). Teacup tantrums, streams
+  of tears, homing complaint forms, and a stomping meltdown that sends out shockwaves.
+- **ODIN.** One eye, a gravelly old voice, two ravens that circle and dive at you, rune circles
+  that close in, and Gungnir: a spear throw that's marked before it flies.
+- **HERA.** Queen of the gods, with an operatic voice and a peacock's shriek. Feather fans, peacock
+  eyes that pop up around the screen and shoot at you, and a jealous glare beam.
+- **ANUBIS.** A whisper and a temple gong. Scarab swarms, a sandstorm that blows you sideways, and
+  circles of judgment: get out before they close.
+- **THE HIVE QUEEN.** A buzzing chitter. Drone swarms, eggs that hatch into more drones if you
+  don't shoot them in time, and acid spit.
+- **THE COLOSSUS.** A giant robot head with a robotic voice. Rocket fists you can't destroy (they
+  hit like the Maw's slap), a sweeping optic beam, and a ground pound shockwave.
+- **THE STARWHALE.** A cosmic whale that sings. Sonic rings, clouds of krill, and full-speed
+  swim-bys across the screen.
+- **THE WRAITH GALLEON.** A ghost ship with a howling wind and a tolling bell. Broadsides, ghostly
+  skulls, and it fades out (you can't hit it) and reappears somewhere else.
+- **THE MIRROR.** A glass copy of your own ship that mirrors your position, fires your blaster
+  back at you, sends out clones, and puts up a shield that reflects your shots.
+- **SOLARIS.** A living star with a roaring voice. Curved solar flares (marked first), corona
+  bursts and sunspots it flings at you.
+
+All the bosses are original characters; Zeus, Odin, Hera and Anubis come from mythology.
 
 ### Juice
 Screen shake, hit-stop, slow motion on death, particles everywhere, bloom, chromatic
 aberration, an optional CRT filter, and a parallax starfield. Every sound and both music
-tracks are synthesized in code at startup, so there are no audio files.
+tracks are synthesized in code at startup (including every boss's voice), so there are no audio files.
 
 ---
 
@@ -385,7 +423,8 @@ to the `.exe` too (including `sfml-audio-3.dll`, which the original didn't need)
 the autopilot, so saves and achievements count), `--screen settings|achievements`,
 `--prize N` (the first loot box opens early with prize N: 6 god mode, 7 wingman, 8 antimatter bomb),
 `--evo N` (start with evolution N: 0 Railstorm, 1 Cluster Mortar, 2 Storm Crown, 3 Comet Drive),
-`--end-after S` (end the run after S seconds, to test game over and the replay).
+`--end-after S` (end the run after S seconds, to test game over and the replay),
+`--boss N` (the run's first boss is boss N, 0 to 16 in the order listed above; try `--mode 1 --boss 7`).
 
 ---
 
@@ -405,6 +444,7 @@ src/
   evolve.cpp    weapon evolutions (cluster mortar, storm crown, comet trail, the fusion banner)
   tractor.cpp   the tractor beam
   bosses2.cpp   the Dreadnought, the Maw, Zeus and Baron Von Billings
+  bosses3.cpp   the ten newest bosses, plus speech bubbles, minions and hazards every boss shares
 packaging/
   shatterbelt.ico / .rc    the Windows .exe icon (icon_1024.png is the full-size art)
   main.cpp      command line + startup
