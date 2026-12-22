@@ -110,7 +110,9 @@ void Game::newRun(bool demo) {
     m_rocks.clear(); m_newRocks.clear(); m_bullets.clear(); m_holes.clear(); m_ufos.clear();
     m_pickups.clear(); m_popups.clear(); m_blasts.clear(); m_boss.reset();
     m_score = 0; m_nextLife = EXTRA_LIFE_EVERY;
-    m_lives = m_opt.lives + up(Upg::Hull) + (m_nPlayers == 2 ? 1 : 0) + (m_mode == Mode::BossRush ? 2 : 0); m_bombs = START_BOMBS + up(Upg::BombBay);
+    m_lives = std::min(maxLives(), m_opt.lives + (m_nPlayers == 2 ? 1 : 0) + (m_mode == Mode::BossRush ? 2 : 0));
+    if (m_opt.lives > maxLives()) m_lives = m_opt.lives;   // test flag --lives can go past the cap
+    m_armor = up(Upg::Hull); m_bombs = START_BOMBS + up(Upg::BombBay);
     m_shards.clear(); m_runShards = 0; m_banked = false; m_portals.clear();
     m_levelBefore = pilotLevel();
     m_levelSeen = m_levelBefore;
@@ -165,6 +167,7 @@ void Game::startWave(int n) {
     m_ufoT = frand(14.f, 24.f);
     m_subBanner.clear();
     if (m_perks.waveShield) m_shieldT = std::max(m_shieldT, 8.f);
+    m_armor = up(Upg::Hull);
     if (!m_demo && m_nPlayers == 2 && n >= 5) unlock(Ach::TeamPlayer);
 
     auto edgeSpot = [&]() {
@@ -195,11 +198,16 @@ void Game::startWave(int n) {
     if (m_mode == Mode::Arcade && (n == 3 || (n > 3 && chance(0.65f))))
         m_muts = 1u << irand(1, static_cast<int>(Mutator::COUNT) - 1);
     if (m_opt.forceMutator > 0 && m_opt.forceMutator < static_cast<int>(Mutator::COUNT)) m_muts = 1u << m_opt.forceMutator;
+    if (m_set.calm) m_muts &= ~(1u << static_cast<int>(Mutator::Disco));   // no disco strobing in reduced flash mode
     m_subBanner = mutatorNames();
     m_audio.music(Track::Main, 55.f);
 
-    int count = std::min(3 + n, 13);
-    float speedBoost = std::min(n * 5.f, 60.f);
+    // Past the first boss it gets properly harder: more and faster rocks, tougher big rocks
+    // (see makeRock), and saucers that show up sooner and shoot faster.
+    int past = m_mode == Mode::Arcade ? std::max(0, n - 5) : 0;
+    int count = std::min(3 + n, 13) + std::min(past / 2, 5);
+    float speedBoost = std::min(n * 5.f, 60.f) + std::min(past * 5.f, 60.f);
+    if (past > 0) m_ufoT = frand(8.f, 14.f) / (1.f + 0.06f * past);
     for (int i = 0; i < count; i++)
         m_rocks.push_back(makeRock(3, randomRockKind(), edgeSpot(), randDir() * frand(30.f + speedBoost, 70.f + speedBoost)));
     if (has(Mutator::MegaRocks))
@@ -937,6 +945,16 @@ void Game::killShip(int p) {
         shake(0.4f);
         return;
     }
+    if (m_armor > 0) {   // HULL PLATING soaks the hit
+        m_armor--;
+        s.invuln = 1.5f;
+        sparks(s.pos, 40, sf::Color(255, 200, 120), 380);
+        m_parts.push_back({s.pos, {0, 0}, 0.4f, 0.4f, 120.f, 1, 0, 0, sf::Color(255, 200, 120), PType::Ring});
+        popup(s.pos, "ARMOR HIT", sf::Color(255, 200, 120), 14);
+        m_audio.play(Sfx::Hit, 90.f, 0.6f);
+        shake(0.4f);
+        return;
+    }
     s.alive = false;
     s.explodeR = s.r;
     s.respawnT = 2.0f;
@@ -1024,6 +1042,7 @@ Rock Game::makeRock(int size, RockKind kind, sf::Vector2f pos, sf::Vector2f vel)
         case RockKind::Angry: r.hp = 1.f + size * 0.7f; break;
         case RockKind::Splitter: r.hp = 2.f; break;
         default: r.hp = size == 4 ? 7.f : 1.f;
+            if (m_mode == Mode::Arcade && m_wave > 5 && size >= 2) r.hp += static_cast<float>(std::min(3, (m_wave - 1) / 5));   // tougher after each boss
     }
     int n = irand(9, 14);
     float jag = kind == RockKind::Gold ? 0.08f : kind == RockKind::Ice ? 0.35f : 0.25f;
@@ -1184,7 +1203,7 @@ void Game::collect(Pickup& p) {
         case PickKind::Mega: m_megaT = 8.f * pc; shake(0.5f); break;
         case PickKind::Drones: m_droneT = 18.f * pc; break;
         case PickKind::Bomb: m_bombs = std::min(MAX_BOMBS, m_bombs + 1); break;
-        case PickKind::Life: m_lives++; m_audio.play(Sfx::Life); break;
+        case PickKind::Life: gainLife(p.pos); break;
         case PickKind::Charge: m_meter = 1.f; break;
         default: break;
     }
@@ -1367,8 +1386,8 @@ void Game::detonateAntimatter(sf::Vector2f at) {
     }
     m_score += 20000;
     popup(at + sf::Vector2f{0.f, -40.f}, "+20000 MYTH BONUS", sf::Color(255, 255, 255), 18, 3.f);
-    int full = m_opt.lives + up(Upg::Hull) + (m_nPlayers == 2 ? 1 : 0) + (m_mode == Mode::BossRush ? 2 : 0);
-    m_lives = std::max(m_lives, full);
+    m_lives = std::max(m_lives, maxLives());
+    m_armor = std::max(m_armor, up(Upg::Hull));
     m_bombs = std::max(m_bombs, MAX_BOMBS + up(Upg::BombBay));
     m_meter = 1.f;
     m_shieldT = std::max(m_shieldT, 8.f);
@@ -1407,7 +1426,7 @@ void Game::takePrize(Prize& pr) {
         case PrizeKind::Bombs: m_bombs = std::min(MAX_BOMBS, m_bombs + 2); what = "+2 BOMBS"; break;
         case PrizeKind::Charge: m_meter = 1.f; what = "OVERDRIVE CHARGED"; break;
         case PrizeKind::Shield: m_shieldT = std::max(m_shieldT, 12.f); what = "SHIELD"; break;
-        case PrizeKind::Life: m_lives++; what = "EXTRA LIFE"; break;
+        case PrizeKind::Life: gainLife(pr.pos); break;
     }
     if (!what.empty()) { popup(pr.pos + sf::Vector2f{0.f, -30.f}, what + "!", sf::Color(255, 220, 120), 16, 1.4f); m_audio.play(Sfx::Life, 80.f, 1.1f); }
 }
@@ -1789,7 +1808,7 @@ void Game::updateWorld(float dt, float wdt) {
         u.fireT -= wdt;
         Ship& s = nearestShip(u.pos);
         if (u.fireT <= 0.f && s.alive) {
-            u.fireT = (u.small ? 1.1f : 1.6f) * (has(Mutator::BulletHell) ? 0.6f : 1.f);
+            u.fireT = (u.small ? 1.1f : 1.6f) * (has(Mutator::BulletHell) ? 0.6f : 1.f) * std::max(0.5f, 1.f - 0.04f * std::max(0, m_wave - 5));
             float ang = u.small ? angleOf(wrapDelta(u.pos, s.pos)) + frand(-6, 6) : frand(0, 360);
             spawnBullet(u.pos, dir(ang) * 300.f, BulletKind::Enemy, sf::Color(255, 80, 255), 2.4f, 4.f);
             m_audio.play(Sfx::EnemyShoot, 45.f);
@@ -2081,7 +2100,7 @@ void Game::addScore(long base, sf::Vector2f at, bool comboKill) {
     if (has(Mutator::Disco)) m *= 1.5f;
     long pts = static_cast<long>(base * m);
     m_score += pts;
-    if (!m_demo) m_save.xp += pts;   // score is also pilot XP
+    if (!m_demo) m_save.xp += comboKill ? base * 2 : base / 4;   // pilot XP: kills at base value (no combo multiplier), bonuses count a little
     sf::Color c = mult >= 8 ? hsv(m_time * 400, 0.8f, 1) : mult >= 4 ? sf::Color(255, 160, 40) : mult >= 2 ? sf::Color(255, 240, 120) : sf::Color(220, 220, 220);
     popup(at, "+" + std::to_string(pts), c, pts >= 1000 ? 20 : pts >= 100 ? 14 : 10, 0.8f);
 
@@ -2091,9 +2110,19 @@ void Game::addScore(long base, sf::Vector2f at, bool comboKill) {
 
     while (m_score >= m_nextLife) {
         m_nextLife += EXTRA_LIFE_EVERY;
+        gainLife(focusPos());
+    }
+}
+
+// Lives are capped (3, or 4 in co-op). Past the cap an extra life becomes a long shield instead.
+void Game::gainLife(sf::Vector2f at) {
+    m_audio.play(Sfx::Life);
+    if (m_lives < maxLives()) {
         m_lives++;
-        m_audio.play(Sfx::Life);
-        popup(focusPos() + sf::Vector2f{0, -50}, "EXTRA LIFE!", sf::Color(120, 255, 80), 20, 1.6f);
+        popup(at + sf::Vector2f{0, -50}, "EXTRA LIFE!", sf::Color(120, 255, 80), 20, 1.6f);
+    } else {
+        m_shieldT = std::max(m_shieldT, 15.f);
+        popup(at + sf::Vector2f{0, -50}, "LIVES FULL: SHIELD UP", sf::Color(80, 255, 255), 16, 1.6f);
     }
 }
 

@@ -101,7 +101,7 @@ Leave it alone for a few seconds and an attract-mode demo plays itself.
 | Mode | What it is |
 |------|------------|
 | Arcade | Endless waves, a boss every 5th wave. The original. |
-| Boss Rush | Nothing but bosses, back to back, getting stronger each round. You start with 2 extra lives and get resupplied between fights. Its own high score table. |
+| Boss Rush | Nothing but bosses, back to back, getting stronger each round. You start at the life cap and get resupplied between fights. Its own high score table. |
 | Daily Challenge | Two wave mutators stacked on every wave, and the combo changes every day (the title screen shows today's). Each day gets its own high score table. |
 
 ### Achievements
@@ -123,7 +123,7 @@ Leave it alone for a few seconds and an attract-mode demo plays itself.
 | Hoarder | Earn 5,000 shards in total | Diamond skin |
 
 ### Pilot levels and level-up perks
-Every point you score is also XP, and XP carries over between runs. Your pilot level and XP bar
+Every kill earns XP at twice its base points (combo multipliers don't count, and wave bonuses count only a little), and XP carries over between runs. Your pilot level and XP bar
 are in the top-left of the title screen. When you level up **mid-run, the game pauses** and
 offers three perks. Buy one with shards, or skip and keep your shards for the Hangar. Cheap
 perks or expensive ones, or nothing at all: it's your call.
@@ -190,7 +190,7 @@ Open from the title screen or the pause menu. Six tabs (Tab, Q/E or the pad's bu
 - **Audio**: music and sound volume.
 - **Controls**: button map, steering speed (turning sensitivity), stick deadzone, mouse crosshair.
 - **Gameplay**: ghost wingman on/off, instant replay on/off.
-- **Accessibility**: color-blind filter (protanopia, deuteranopia, tritanopia), screen shake
+- **Accessibility**: Reduced Flash Mode (see below), color-blind filter (protanopia, deuteranopia, tritanopia), screen shake
   (off / low / full), screen flashes (turn off for softer flashes), color fringing, motion blur.
 - **Guide**: How to Play (shows your current bindings), Power-ups, and The Story.
 
@@ -227,12 +227,25 @@ for shards, crystal from Kessra's core. The big ones came later, and one of them
 planet. Old pilots swear a second bomb was built, and nobody knows where it drifts. The full
 version is in Settings > Guide > The Story.
 
+### Difficulty after the first boss
+From wave 6 on (Arcade), each wave brings extra rocks that move faster, big rocks take more hits
+(one extra per boss you've beaten, up to 3), and saucers show up sooner and shoot faster.
+
+### Seeing what matters
+Your ship is drawn on top of every effect, with a dark backing and a thin marker ring, so it
+never gets lost in the glow. Lights and bloom are toned down overall, and they automatically
+dim further when the screen gets crowded. **Reduced Flash Mode** (Settings > Access.) goes much
+further: far fewer and softer lights, calmer colors, no screen flashes, no color fringing, no
+motion blur, gentler shake, and no Disco mutator. It's meant to make the game easier on the eyes,
+but it is not a medical guarantee for people with photosensitive epilepsy.
+
 ### Combos and scoring
 - Original scoring kept: large rock 10, medium 20, small 40.
 - Kill rocks within 1.6 s of each other to build a combo. Every 5 kills adds to the
   multiplier, up to **x16**.
 - Combo milestones get shouted at you (ROCK AND ROLL!, STONE COLD!, GEOLOGICAL EVENT!...).
 - Wave clear bonus, tripled if you didn't get hit. Extra life every 30,000.
+- **Lives are capped at 3** (4 in co-op). Any extra life you'd get past the cap (score, 1UP, loot, perk) becomes a 15-second shield instead.
 - Top 10 high scores per mode with 3-letter initials (type them, or pick letters with
   up/down on a pad), saved to `shatterbelt_scores.txt` and friends.
 
@@ -279,7 +292,7 @@ Shards are saved between runs (in `shatterbelt_save.txt`), and you spend them in
 **Upgrades** (permanent):
 | Upgrade | Effect | Levels |
 |---|---|---|
-| Hull Plating | +1 starting life | 3 |
+| Hull Plating | armor: shrug off 1 hit per wave per level (shown as orange pips next to your lives) | 3 |
 | Bomb Bay | +1 starting bomb | 2 |
 | Thrusters | +12% engine power and top speed | 3 |
 | Hair Trigger | fire 10% faster | 3 |

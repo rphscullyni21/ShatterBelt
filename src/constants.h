@@ -42,6 +42,7 @@ constexpr int ROCK_SCORE[5] = {0, 40, 20, 10, 5};   // original scoring: small 4
 constexpr float COMBO_WINDOW = 1.6f;
 constexpr int EXTRA_LIFE_EVERY = 30000;
 constexpr int START_LIVES = 3;
+constexpr int MAX_LIVES = 3;          // Nick's cap: extra lives past this turn into a shield (co-op gets 4)
 constexpr int START_BOMBS = 1;
 constexpr int MAX_BOMBS = 3;
 constexpr float OVERDRIVE_TIME = 8.f;

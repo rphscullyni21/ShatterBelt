@@ -55,7 +55,7 @@ inline const Shout SHOUTS[] = {
 enum class Upg { Hull, BombBay, Thrusters, Trigger, PowerCell, Magnet, Core, DashCoils, AutoShield, GhostPower, GhostTime, GhostBeacon, Tractor, COUNT };
 struct UpgInfo { const char* name; const char* desc; int maxLevel; int cost[3]; };
 inline const UpgInfo UPGRADES[] = {
-    {"HULL PLATING", "+1 STARTING LIFE PER LEVEL", 3, {150, 400, 900}},
+    {"HULL PLATING", "ARMOR: SHRUG OFF 1 HIT PER WAVE PER LEVEL", 3, {150, 400, 900}},
     {"BOMB BAY", "+1 STARTING BOMB PER LEVEL", 2, {120, 350, 0}},
     {"THRUSTERS", "+12% ENGINE POWER AND TOP SPEED", 3, {100, 250, 500}},
     {"HAIR TRIGGER", "FIRE 10% FASTER PER LEVEL", 3, {120, 300, 600}},

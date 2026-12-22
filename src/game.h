@@ -195,6 +195,7 @@ struct Settings {
     bool mouseAim = true;   // crosshair: ship turns to face the mouse, click fires
     int colorFilter = 0;    // COLOR_FILTERS
     bool flashes = true, aberration = true, motionBlur = false;
+    bool calm = false;      // REDUCED FLASH MODE: far fewer, softer, less saturated lights
     std::array<int, ACT_COUNT> keys{}, pads{};
 };
 
@@ -401,6 +402,7 @@ private:
 
     gfx::VA m_bg{sf::PrimitiveType::Triangles};     // additive background
     gfx::VA m_main{sf::PrimitiveType::Triangles};   // alpha-blended solids
+    gfx::VA m_shipMain{sf::PrimitiveType::Triangles}, m_shipFx{sf::PrimitiveType::Triangles};   // the pilots, drawn on top of every effect
     gfx::VA m_fx{sf::PrimitiveType::Triangles};     // additive glow / particles
     gfx::VA m_top{sf::PrimitiveType::Triangles};    // HUD shapes
 
@@ -449,6 +451,10 @@ private:
     void drawEvoBanner();
     void miniBlast(sf::Vector2f pos, float radius, float dmg);
     std::vector<sf::Vector2f> crownOrbs(int p) const;
+    int m_armor = 0;           // HULL PLATING hits left this wave
+    int maxLives() const { return MAX_LIVES + (m_nPlayers == 2 ? 1 : 0); }
+    void gainLife(sf::Vector2f at);
+    float m_fxK = 1.f;         // light intensity this frame (pulled back when the screen is busy)
     float m_godT = 0.f;        // GOD MODE timer
     bool m_godUsed = false;    // at most once per run
     float m_antiT = 0.f;       // ANTIMATTER BOMB white-out timer (counts down from ANTI_TIME)

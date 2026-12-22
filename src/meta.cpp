@@ -366,6 +366,7 @@ bool Game::perkAvailable(int i) const {
     if (pilotLevel() < pk.minLevel) return false;
     if (i == static_cast<int>(Perk::Wormhole)) return m_save.wormhole == 0;
     if (i == static_cast<int>(Perk::Wormhole2)) return m_save.wormhole == 1;
+    if (i == static_cast<int>(Perk::ExtraLife) && m_lives >= maxLives()) return false;   // no extra-life cards at the cap
     return m_perks.lv[i] < pk.maxLv;   // maxed perks stop showing up
 }
 
@@ -434,7 +435,7 @@ void Game::buyPerk(int card) {
         case Perk::Afterburners: m_perks.thrust *= 1.2f; break;
         case Perk::QuickDash: m_perks.dashCd *= 0.6f; break;
         case Perk::WaveShield: m_perks.waveShield = true; m_shieldT = std::max(m_shieldT, 8.f); break;
-        case Perk::ExtraLife: m_lives++; break;
+        case Perk::ExtraLife: gainLife(focusPos()); break;
         case Perk::Wormhole: m_save.wormhole = 1; break;
         case Perk::Wormhole2: m_save.wormhole = 2; break;
         default: break;
@@ -562,11 +563,11 @@ void Game::drawAchievements() {
 
 namespace {
 enum Row { R_DISPLAY, R_RES, R_CRT, R_BLOOM, R_PARTICLES, R_FPS, R_MUSIC, R_SFX, R_BUTTONMAP, R_STEER, R_DEADZONE,
-           R_MOUSEAIM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_WINGMAN, R_REPLAY, R_BACK };
+           R_MOUSEAIM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_WINGMAN, R_REPLAY, R_CALM, R_BACK };
 const char* ROW_NAMES[] = {"DISPLAY", "WINDOW SIZE", "CRT FILTER", "BLOOM GLOW", "PARTICLES", "SHOW FPS", "MUSIC VOLUME",
                            "SOUND VOLUME", "BUTTON MAP", "STEERING SPEED", "STICK DEADZONE", "MOUSE CROSSHAIR",
                            "COLOR BLIND FILTER", "SCREEN SHAKE", "SCREEN FLASHES", "COLOR FRINGING", "MOTION BLUR",
-                           "HOW TO PLAY", "POWER-UPS", "THE STORY", "EVOLUTIONS", "GHOST WINGMAN", "INSTANT REPLAY", "BACK"};
+                           "HOW TO PLAY", "POWER-UPS", "THE STORY", "EVOLUTIONS", "GHOST WINGMAN", "INSTANT REPLAY", "REDUCED FLASH MODE", "BACK"};
 const char* ROW_TIPS[] = {"F11 ALSO TOGGLES FULLSCREEN", "ONLY USED IN WINDOWED MODE", "SCANLINES AND A CURVED-SCREEN GLOW. F2 TOGGLES",
                           "GLOW AROUND BRIGHT THINGS. TURN OFF IF THE GAME STUTTERS", "LOW = FEWER PARTICLES, FASTER ON OLD PCS",
                           "FRAMES PER SECOND IN THE CORNER", "", "", "CHANGE WHICH KEY OR CONTROLLER BUTTON DOES WHAT",
@@ -577,7 +578,8 @@ const char* ROW_TIPS[] = {"F11 ALSO TOGGLES FULLSCREEN", "ONLY USED IN WINDOWED 
                           "THE RED/BLUE EDGE BLUR ON BIG HITS AND OVERDRIVE", "SMEARS FAST MOVEMENT. LOOKS COOL, SOME FIND IT HARD TO READ",
                           "CONTROLS AND HOW THE GAME WORKS", "WHAT EVERY HEXAGON DOES", "HOW THE BELT CAME TO BE, AND THE MYTH OF THE SECOND BOMB", "WHICH PERK PAIRS FUSE INTO EVOLVED WEAPONS",
                           "LOOT BOXES CAN CONTAIN A CPU SHIP THAT FIGHTS NEXT TO YOU FOR 30 SECONDS",
-                          "KEEPS THE LAST 12 SECONDS SO YOU CAN WATCH AND SAVE THEM AS A GIF AFTER A RUN", ""};
+                          "KEEPS THE LAST 12 SECONDS SO YOU CAN WATCH AND SAVE THEM AS A GIF AFTER A RUN",
+                          "FAR FEWER AND SOFTER LIGHTS, CALMER COLORS, NO STROBES. NOT A MEDICAL GUARANTEE", ""};
 const char* TAB_NAMES[] = {"VIDEO", "AUDIO", "CONTROLS", "GAMEPLAY", "ACCESS.", "GUIDE"};
 constexpr int TAB_COUNT = 6;
 }  // namespace
@@ -588,7 +590,7 @@ std::vector<int> Game::settingRows() const {
         case 1: return {R_MUSIC, R_SFX, R_BACK};
         case 2: return {R_BUTTONMAP, R_STEER, R_DEADZONE, R_MOUSEAIM, R_BACK};
         case 3: return {R_WINGMAN, R_REPLAY, R_BACK};
-        case 4: return {R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_BACK};
+        case 4: return {R_CALM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_BACK};
         default: return {R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_BACK};
     }
 }
@@ -619,6 +621,7 @@ std::string Game::settingValue(int row) const {
         case R_FILTER: return COLOR_FILTERS[m_set.colorFilter];
         case R_FLASH: return m_set.flashes ? "FULL" : "REDUCED";
         case R_ABERR: return onoff(m_set.aberration);
+        case R_CALM: return onoff(m_set.calm);
         case R_BLUR: return onoff(m_set.motionBlur);
         case R_WINGMAN: return onoff(m_set.wingman);
         case R_REPLAY: return onoff(m_set.replay);
@@ -670,6 +673,10 @@ void Game::settingsKey(sf::Keyboard::Key k) {
         case R_FILTER: step(m_set.colorFilter, 0, 3, 1); break;
         case R_FLASH: m_set.flashes = !m_set.flashes; break;
         case R_ABERR: m_set.aberration = !m_set.aberration; break;
+        case R_CALM:
+            m_set.calm = !m_set.calm;
+            if (m_set.calm) { m_set.flashes = false; m_set.aberration = false; m_set.motionBlur = false; m_set.shake = std::min(m_set.shake, 1); }
+            break;
         case R_BLUR: m_set.motionBlur = !m_set.motionBlur; break;
         case R_WINGMAN: m_set.wingman = !m_set.wingman; break;
         case R_REPLAY: m_set.replay = !m_set.replay; break;
@@ -930,6 +937,7 @@ void Game::loadSettings() {
         else if (key == "motionblur") m_set.motionBlur = v != 0;
         else if (key == "wingman") m_set.wingman = v != 0;
         else if (key == "replay") m_set.replay = v != 0;
+        else if (key == "calm") m_set.calm = v != 0;
         else if (key == "bind") {   // bind <action> <key> <pad>
             int k = -1, p = -1;
             if (v >= 0 && v < ACT_COUNT && (in >> k >> p)) { m_set.keys[v] = k; m_set.pads[v] = std::clamp(p, -1, PAD_IN_COUNT - 1); }
@@ -943,7 +951,7 @@ void Game::saveSettings() {
       << "\ncrt " << m_set.crt << "\nbloom " << m_set.bloom << "\nshake " << m_set.shake << "\nlowfx " << m_set.lowFx
       << "\nfps " << m_set.fps << "\nsteer " << m_set.steer << "\ndeadzone " << m_set.deadzone << "\nmouseaim " << m_set.mouseAim
       << "\ncolorfilter " << m_set.colorFilter << "\nflashes " << m_set.flashes << "\naberration " << m_set.aberration
-      << "\nmotionblur " << m_set.motionBlur << "\nwingman " << m_set.wingman << "\nreplay " << m_set.replay << '\n';
+      << "\nmotionblur " << m_set.motionBlur << "\nwingman " << m_set.wingman << "\nreplay " << m_set.replay << "\ncalm " << m_set.calm << '\n';
     for (int i = 0; i < ACT_COUNT; i++) f << "bind " << i << ' ' << m_set.keys[i] << ' ' << m_set.pads[i] << '\n';
 }
 

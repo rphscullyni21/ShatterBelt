@@ -239,7 +239,7 @@ void Game::drawShipShape(gfx::VA& va, gfx::VA& glow, sf::Vector2f pos, float ang
 // ======================================================================= frame
 
 void Game::render() {
-    m_bg.clear(); m_main.clear(); m_fx.clear(); m_top.clear();
+    m_bg.clear(); m_main.clear(); m_fx.clear(); m_top.clear(); m_shipMain.clear(); m_shipFx.clear();
     m_hits.clear();
     {
         static sf::Clock fpsClock;
@@ -302,7 +302,7 @@ void Game::render() {
         sf::Sprite small(m_scene.getTexture());
         small.setScale({0.25f, 0.25f});
         m_bright.setUniform("tex", sf::Shader::CurrentTexture);
-        m_bright.setUniform("threshold", 0.5f);
+        m_bright.setUniform("threshold", 0.6f);
         m_bloomA.clear(sf::Color::Black);
         m_bloomA.draw(small, &m_bright);
         m_bloomA.display();
@@ -323,13 +323,13 @@ void Game::render() {
         }
         m_post.setUniform("scene", sf::Shader::CurrentTexture);
         m_post.setUniform("bloom", m_bloomA.getTexture());
-        m_post.setUniform("bloomAmt", !m_set.bloom ? 0.f : m_odT > 0.f ? 1.7f : 1.15f);
-        m_post.setUniform("aberr", m_set.aberration ? m_aberr + (m_set.crt ? 0.004f : 0.f) + (m_odT > 0.f ? 0.006f : 0.f) : 0.f);
+        m_post.setUniform("bloomAmt", !m_set.bloom ? 0.f : (m_odT > 0.f ? 1.25f : 0.85f) * (m_set.calm ? 0.45f : 1.f));
+        m_post.setUniform("aberr", m_set.aberration ? m_aberr + (m_set.crt ? 0.004f : 0.f) + (m_odT > 0.f ? 0.003f : 0.f) : 0.f);
         m_post.setUniform("prev", m_prevFrame);
         m_post.setUniform("blur", m_set.motionBlur && m_state == State::Playing ? 0.5f : 0.f);
         m_post.setUniform("cb", static_cast<float>(m_set.colorFilter));
         m_post.setUniform("scan", m_set.crt ? 1.f : 0.f);
-        m_post.setUniform("flash", std::min(m_flash, 0.85f) * (m_set.flashes ? 1.f : 0.2f));
+        m_post.setUniform("flash", std::min(m_flash, 0.5f) * (m_set.flashes ? 1.f : 0.2f));
         m_post.setUniform("flashColor", sf::Glsl::Vec3(m_flashCol.r / 255.f, m_flashCol.g / 255.f, m_flashCol.b / 255.f));
         m_final.clear();
         m_final.draw(scene, &m_post);
@@ -363,7 +363,7 @@ void Game::drawWorld() {
     for (auto& st : m_stars) {
         float b = (0.35f + 0.65f * st.depth) * (0.7f + 0.3f * std::sin(m_time * 3.f + st.tw));
         float sz = 0.8f + st.depth * 1.6f;
-        sf::Color c = (disco || m_odT > 0.f) ? hsv(st.tw * 60.f + m_time * 200.f, 0.6f, 1.f, b * 255) : sf::Color(200, 210, 255, u8(b * 255));
+        sf::Color c = (disco || m_odT > 0.f) ? hsv(st.tw * 60.f + m_time * 200.f, 0.3f, 1.f, b * 170) : sf::Color(200, 210, 255, u8(b * 255));
         sf::Vector2f p = st.pos;
         if (m_odT > 0.f) gfx::line(m_bg, p, p - camVel * 0.04f * st.depth - sf::Vector2f{12.f * st.depth, 0}, sz, c, util::alpha(c, 0));
         else gfx::rect(m_bg, p, {sz, sz}, c);
@@ -619,42 +619,42 @@ void Game::drawWorld() {
                     sf::Vector2f back = s.pos - dir(s.angle) * s.r * 0.9f + side, perp = dir(s.angle + 90.f) * s.r * 0.12f;
                     sf::Vector2f tip = back - dir(s.angle) * (s.r * 1.1f + frand(0, s.r * 0.8f));
                     sf::Color fc = util::alpha(skinFlame(m_time, skin), 230);
-                    gfx::tri(m_fx, back + perp, back - perp, tip, fc, fc, sf::Color(255, 120, 40, 0));
+                    gfx::tri(m_shipFx, back + perp, back - perp, tip, fc, fc, sf::Color(255, 120, 40, 0));
                 }
-            if (m_megaT > 0.f) gfx::glow(m_fx, s.pos, s.r * 3.f, sf::Color(255, 80, 200, u8(60 + 40 * std::sin(m_time * 12))));
-            if (m_odT > 0.f) gfx::glow(m_fx, s.pos, s.r * 4.f, hsv(m_time * 500.f, 1.f, 1.f, 90.f));
+            if (m_megaT > 0.f) gfx::glow(m_shipFx, s.pos, s.r * 3.f, sf::Color(255, 80, 200, u8(60 + 40 * std::sin(m_time * 12))));
+            if (m_odT > 0.f) gfx::glow(m_shipFx, s.pos, s.r * 4.f, hsv(m_time * 500.f, 1.f, 1.f, 90.f));
             if (m_godT > 0.f) {   // GOD MODE: golden halo and rays
-                gfx::glow(m_fx, s.pos, s.r * 5.f, sf::Color(255, 220, 120, 90));
+                gfx::glow(m_shipFx, s.pos, s.r * 5.f, sf::Color(255, 220, 120, 90));
                 for (int i = 0; i < 8; i++) {
                     float ang = m_time * 90.f + i * 45.f;
-                    gfx::line(m_fx, s.pos + dir(ang) * s.r * 1.4f, s.pos + dir(ang) * s.r * (2.6f + 0.6f * std::sin(m_time * 10.f + i)), 3.f, sf::Color(255, 230, 150, 200), sf::Color(255, 200, 80, 0));
+                    gfx::line(m_shipFx, s.pos + dir(ang) * s.r * 1.4f, s.pos + dir(ang) * s.r * (2.6f + 0.6f * std::sin(m_time * 10.f + i)), 3.f, sf::Color(255, 230, 150, 200), sf::Color(255, 200, 80, 0));
                 }
                 body = mix(sf::Color(255, 230, 140), sf::Color::White, 0.5f + 0.5f * std::sin(m_time * 12.f));
             }
-            drawShipShape(m_main, m_fx, s.pos, s.angle, s.r, body, a, skin);
+            drawShipShape(m_shipMain, m_shipFx, s.pos, s.angle, s.r, body, a, skin);
             if (m_shieldT > 0.f && (m_shieldT > 3.f || std::fmod(m_shieldT, 0.25f) < 0.15f)) {
                 float rr = s.r + 12.f + 2.f * std::sin(m_time * 8.f);
-                gfx::ring(m_fx, s.pos, rr, 3.f, sf::Color(80, 255, 255, 190), 32);
-                gfx::glow(m_fx, s.pos, rr * 1.4f, sf::Color(80, 255, 255, 35));
+                gfx::ring(m_shipFx, s.pos, rr, 3.f, sf::Color(80, 255, 255, 190), 32);
+                gfx::glow(m_shipFx, s.pos, rr * 1.4f, sf::Color(80, 255, 255, 35));
             }
             if (m_droneT > 0.f)
                 for (int k = 0; k < 2; k++) {
                     sf::Vector2f dp = s.pos + dir(m_time * 160.f + k * 180.f) * (s.r + 38.f);
-                    gfx::circle(m_main, dp, 6.f, sf::Color(170, 255, 200), 12);
-                    gfx::glow(m_fx, dp, 18.f, sf::Color(120, 255, 170, 120));
+                    gfx::circle(m_shipMain, dp, 6.f, sf::Color(170, 255, 200), 12);
+                    gfx::glow(m_shipFx, dp, 18.f, sf::Color(120, 255, 170, 120));
                 }
             if (s.laserOn) {
                 sf::Vector2f a0 = s.pos + dir(s.angle) * s.r * 1.35f;
                 float w = 1.f + 0.25f * std::sin(m_time * 60.f);
-                gfx::line(m_fx, a0, s.laserEnd, 26.f * w, sf::Color(255, 40, 80, 60));
-                gfx::line(m_fx, a0, s.laserEnd, 11.f * w, sf::Color(255, 90, 130, 180));
-                gfx::line(m_fx, a0, s.laserEnd, 3.5f, sf::Color(255, 255, 255, 255));
-                gfx::glow(m_fx, a0, 30.f, sf::Color(255, 120, 160, 220));
+                gfx::line(m_shipFx, a0, s.laserEnd, 26.f * w, sf::Color(255, 40, 80, 60));
+                gfx::line(m_shipFx, a0, s.laserEnd, 11.f * w, sf::Color(255, 90, 130, 180));
+                gfx::line(m_shipFx, a0, s.laserEnd, 3.5f, sf::Color(255, 255, 255, 255));
+                gfx::glow(m_shipFx, a0, 30.f, sf::Color(255, 120, 160, 220));
             }
         } else if (s.explodeR > 0.f && s.explodeR < 90.f) {   // the original red explosion circle
             float k = s.explodeR / 90.f;
-            gfx::circle(m_main, s.pos, s.explodeR, sf::Color(255, 0, 0, u8(255 * (1 - k))), 32);
-            gfx::glow(m_fx, s.pos, s.explodeR * 2.f, sf::Color(255, 60, 30, u8(160 * (1 - k))));
+            gfx::circle(m_shipMain, s.pos, s.explodeR, sf::Color(255, 0, 0, u8(255 * (1 - k))), 32);
+            gfx::glow(m_shipFx, s.pos, s.explodeR * 2.f, sf::Color(255, 60, 30, u8(160 * (1 - k))));
         }
     }
 
@@ -755,6 +755,7 @@ void Game::drawWorld() {
 
     sf::RenderStates add;
     add.blendMode = sf::BlendAdd;
+    for (std::size_t v = 0; v < m_bg.getVertexCount(); v++) m_bg[v].color.a = static_cast<std::uint8_t>(m_bg[v].color.a * (0.3f + 0.7f * m_fxK));
     m_scene.draw(m_bg, add);
     m_scene.draw(m_main);
 
@@ -772,7 +773,38 @@ void Game::drawWorld() {
         }
         m_scene.draw(dark);
     }
+    // Pull the lights back: a bit always, more when the screen is busy, a lot in reduced flash mode.
+    {
+        float busy = static_cast<float>(m_rocks.size() + m_bullets.size() + m_ufos.size()) + m_parts.size() / 25.f;
+        float k = 0.8f - 0.35f * std::clamp((busy - 50.f) / 150.f, 0.f, 1.f);
+        if (m_set.calm) k = 0.4f;
+        m_fxK += (k - m_fxK) * 0.05f;   // ease, so it never pops
+        for (std::size_t v = 0; v < m_fx.getVertexCount(); v++) {
+            sf::Color& c = m_fx[v].color;
+            if (m_set.calm) {   // and calm the colors: pull them toward their own brightness
+                std::uint8_t l = static_cast<std::uint8_t>((c.r * 3 + c.g * 5 + c.b * 2) / 10);
+                c.r = static_cast<std::uint8_t>((c.r + 2 * l) / 3); c.g = static_cast<std::uint8_t>((c.g + 2 * l) / 3); c.b = static_cast<std::uint8_t>((c.b + 2 * l) / 3);
+            }
+            c.a = static_cast<std::uint8_t>(c.a * m_fxK);
+        }
+    }
     m_scene.draw(m_fx, add);
+
+    // ---- the pilots, on top of all of that: a dark backing so they never get lost in the glow,
+    // a thin marker ring, then the ship itself
+    if (m_shipMain.getVertexCount() > 0) {
+        gfx::VA back{sf::PrimitiveType::Triangles};
+        for (int p = 0; p < m_nPlayers; p++) {
+            const Ship& s = m_ships[p];
+            if (!s.alive) continue;
+            for (int i = 0; i < 4; i++) gfx::circle(back, s.pos, s.r * (2.4f - i * 0.35f), sf::Color(0, 0, 10, 45), 24);
+            sf::Color mark = m_nPlayers == 2 ? (p == 0 ? sf::Color(120, 220, 255, 150) : sf::Color(255, 160, 220, 150)) : sf::Color(255, 255, 255, 110);
+            gfx::ring(back, s.pos, s.r * 2.2f, 1.5f, mark, 32);
+        }
+        m_scene.draw(back);
+        m_scene.draw(m_shipFx, add);
+        m_scene.draw(m_shipMain);
+    }
 
     // ---- text in the world: pickup letters and score popups
     static const char* PRIZE_NAMES[] = {"SHARDS", "2X DROP", "BOMBS", "CHARGE", "SHIELD", "1UP", "GOD MODE", "WINGMAN", "ANTIMATTER"};
@@ -799,6 +831,10 @@ void Game::drawWorld() {
 void Game::drawHud() {
     // ---- shapes first
     for (int i = 0; i < std::min(m_lives, 10); i++) drawShipShape(m_top, m_top, {32.f + i * 26.f, 102.f}, -90.f, 8.f, sf::Color::White, 255.f);
+    for (int i = 0; i < m_armor; i++) {   // HULL PLATING armor pips after the lives
+        sf::Vector2f c{32.f + std::min(m_lives, 10) * 26.f + 8.f + i * 18.f, 102.f};
+        gfx::poly(m_top, c, {{0.f, -1.f}, {0.9f, -0.5f}, {0.9f, 0.4f}, {0.f, 1.f}, {-0.9f, 0.4f}, {-0.9f, -0.5f}}, 0.f, 7.f, sf::Color(255, 190, 90), sf::Color(200, 120, 40));
+    }
     for (int i = 0; i < m_bombs; i++) {
         sf::Vector2f c{32.f + i * 26.f, 128.f};
         gfx::circle(m_top, c, 8.f, sf::Color(255, 110, 40), 16);
