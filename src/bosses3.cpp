@@ -8,8 +8,7 @@
  *     HERA              queen of the gods: peacock feathers, watching eyes, a jealous glare
  *     ANUBIS            weighs your heart: scarab swarms, sandstorms, circles of judgment
  *     THE HIVE QUEEN    lays eggs that hatch into drones, spits acid
- *     BENDER            a giant steel-bending robot head with rocket fists and an optic beam
- *                       (Nick's name for it; the look and lines are our own)
+ *     IRONJAW           a rude, boastful scrap robot with rocket fists and an optic beam
  *     THE STARWHALE     a cosmic whale: sonic rings, krill clouds, full-speed swim-bys
  *     THE FLYING DUTCHMAN the ghost ship of legend: fades out (and can't be hit) between broadsides
  *     THE MIRROR        a glass copy of your ship that mirrors you and reflects your shots
@@ -57,8 +56,8 @@ const BossLines LINES[BOSS_KINDS] = {
      {"UNACCEPTABLE!", "HOW RUDE."}, {}, "ZEUS WILL HEAR OF THIS..."},
     {"YOUR HEART WILL BE WEIGHED.", {"RISE, SCARABS", "THE SANDS TAKE ALL", "THE SCALES TIP"}, {"..."}, {}, "THE SCALES... BALANCE..."},
     {"SKREEE! THE HIVE HUNGERS.", {"MY CHILDREN!", "HATCH!", "SKRAAA!"}, {"SKREE!"}, {}, "THE HIVE... ENDURES..."},
-    {"I BEND STEEL. I'LL BEND YOU.", {"FIST, MEET FACE.", "OPTIC BEAM: ENGAGED.", "TIME TO FLATTEN THINGS."},
-     {"DENTED. ANNOYING.", "I'LL JUST BEND THAT BACK", "ERROR: RUDENESS DETECTED"}, {}, "BENT... BEYOND... REPAIR..."},
+    {"IRONJAW IS HERE. YOU'RE WELCOME.", {"CATCH, LOSER!", "LOOK INTO MY BEAUTIFUL EYES", "BOW BEFORE THE GREATEST!"},
+     {"HEY! THAT'S MY GOOD SIDE", "YOU SCRATCHED THE PAINT!", "THAT TICKLED. BARELY.", "I'M STILL THE BEST"}, {}, "I WAS... TOO AWESOME... FOR THIS..."},
     {nullptr, {}, {}, {}, nullptr},
     {"THE DUTCHMAN SAILS AGAIN...", {"FIRE THE CANNONS!", "CREW... RISE...", "INTO THE FOG..."}, {"ARRR!"}, {}, "BACK... TO THE DEEP..."},
     {"I AM YOU. BUT BETTER.", {"COPY THAT.", "LOOK FAMILIAR?", "REFLECT ON THIS."}, {"RUDE."}, {}, "...WE BOTH LOSE."},
@@ -292,7 +291,7 @@ void Game::spawnBoss3(Boss& b, float hpMul) {
         case BossKind::Anubis: b.name = "ANUBIS"; b.r = 66.f; b.maxHp = 220.f; break;
         case BossKind::HiveQueen: b.name = "THE HIVE QUEEN"; b.r = 72.f; b.maxHp = 230.f; b.pos = {-200.f, H * 0.4f}; b.target = {W * 0.3f, H * 0.35f}; break;
         case BossKind::Colossus:
-            b.name = "BENDER"; b.r = 80.f; b.maxHp = 250.f;
+            b.name = "IRONJAW"; b.r = 80.f; b.maxHp = 250.f;
             for (int e = -1; e <= 1; e += 2) {
                 Minion f; f.kind = MFist; f.solid = true; f.r = 34.f;
                 f.pos = b.pos + sf::Vector2f{e * 190.f, 40.f}; f.a = 0.f;
@@ -547,7 +546,7 @@ void Game::updateBoss3(Boss& b, float dt, Ship& s, bool enraged) {
             }
             break;
         }
-        // ---------------------------------------------------------------- BENDER (BossKind::Colossus)
+        // ---------------------------------------------------------------- IRONJAW (BossKind::Colossus)
         case BossKind::Colossus: {
             b.pos.x += (std::clamp(s.pos.x, 300.f, W - 300.f) - b.pos.x) * std::min(1.f, dt * 0.5f);
             b.pos.y = 150.f + std::sin(b.t * 0.7f) * 12.f;
@@ -1122,7 +1121,7 @@ void Game::drawBoss3(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool enr
             for (int i = -2; i <= 2; i++) gfx::tri(m_main, head + sf::Vector2f{i * 9.f - 4.f, -22.f}, head + sf::Vector2f{i * 9.f + 4.f, -22.f}, head + sf::Vector2f{i * 9.f, -36.f}, sf::Color(200, 160, 60));
             break;
         }
-        // ---------------------------------------------------------------- BENDER (BossKind::Colossus)
+        // ---------------------------------------------------------------- IRONJAW (BossKind::Colossus)
         case BossKind::Colossus: {
             sf::Color metal = F(enraged ? sf::Color(115, 85, 80) : sf::Color(95, 100, 115)), dark = scale(metal, 0.6f);
             gfx::glow(m_fx, bp, 150.f, enraged ? sf::Color(255, 80, 60, 40) : sf::Color(120, 180, 255, 30));

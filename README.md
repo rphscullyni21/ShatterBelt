@@ -379,7 +379,7 @@ timbre and speed, and the boss's lines show up in a speech bubble. Each one also
   circles of judgment: get out before they close.
 - **THE HIVE QUEEN.** A buzzing chitter. Drone swarms, eggs that hatch into more drones if you
   don't shoot them in time, and acid spit.
-- **BENDER.** A giant steel-bending robot head with a robotic voice and smoking exhaust stacks. Rocket fists you can't destroy (they
+- **IRONJAW.** A rude, boastful scrap robot head with a robotic voice and smoking exhaust stacks. Rocket fists you can't destroy (they
   hit like the Maw's slap), a sweeping optic beam, and a ground pound shockwave.
 - **THE STARWHALE.** A cosmic whale that sings. Sonic rings, clouds of krill, and full-speed
   swim-bys across the screen.
@@ -395,8 +395,7 @@ timbre and speed, and the boss's lines show up in a speech bubble. Each one also
   slower, dimmer and cream-coloured.
 
 The bosses are our own characters; Zeus, Odin, Hera, Anubis and the Flying Dutchman come from
-myth and legend. Bender is just the name Nick picked for the robot; the design and lines are
-original, and the game isn't affiliated with any show.
+myth and legend.
 
 ### Juice
 Screen shake, hit-stop, slow motion on death, particles everywhere, bloom, chromatic
