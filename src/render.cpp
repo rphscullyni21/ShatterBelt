@@ -349,6 +349,7 @@ void Game::render() {
         case State::GameOver: drawGameOver(); break;
         case State::Hangar: drawHangar(); break;
         case State::Achievements: drawAchievements(); break;
+        case State::Scores: drawScoreboard(); break;
         case State::LevelUp: drawHud(); drawLevelUp(); break;
         case State::Controls: drawControls(); break;
         case State::Guide: drawGuide(); break;
@@ -1038,45 +1039,159 @@ void Game::drawHotbar() {
     const Ship& s = m_ships[0];
     const int tractorLvl = up(Upg::Tractor);
     const int nSlots = tractorLvl > 0 ? 6 : 5;
-    const float w = nSlots == 6 ? 150.f : 176.f, h = 48.f, gap = 8.f, x0 = (W - (nSlots * w + (nSlots - 1) * gap)) / 2.f, y = H - 60.f;
+    const float S = 72.f, gap = 14.f, x0 = (W - (nSlots * S + (nSlots - 1) * gap)) / 2.f, y = H - S - 14.f;
     bool worm = m_save.wormhole >= 1;
     float dashMax = DASH_COOLDOWN * (1.f - 0.25f * up(Upg::DashCoils)) * m_perks.dashCd;
     float hyperMax = worm ? (m_save.wormhole >= 2 ? 2.5f : 4.f) : HYPER_COOLDOWN;
-    struct Slot { std::string name, info; float fill; bool ready; sf::Color col; Act act; };
+    enum Icon { I_FIRE, I_DASH, I_BOMB, I_OD, I_HYPER, I_TRACTOR };
+    struct Slot { Icon icon; std::string info; float fill; bool ready; sf::Color col; Act act; };
     sf::Color rainbow = hsv(m_time * 400.f, 0.7f, 1.f);
+    bool rail = m_weapon == Weapon::Blaster && hasEvo(Evo::Railstorm);
+    static const char* SHORT_WEAPON[] = {"", "SPREAD", "RAPID", "LASER", "HOMING", "RICOCHET", "BLACK HOLE", "CHAOS"};   // fits a box
     Slot slots[6] = {
-        {"FIRE", m_weapon == Weapon::Blaster && hasEvo(Evo::Railstorm) ? "RAILSTORM" : WEAPON_NAMES[static_cast<int>(m_weapon)], m_weapon != Weapon::Blaster && m_weaponT > 0.f ? m_weaponT / (WEAPON_TIME * m_perks.powerTime) : 1.f, true,
-         m_weapon == Weapon::Chaos ? rainbow : m_weapon == Weapon::Blaster && hasEvo(Evo::Railstorm) ? EVOS[0].col : sf::Color(255, 220, 120), Act::Fire},
-        {hasEvo(Evo::CometDrive) ? "COMET" : "DASH", s.dashCd > 0.f ? "RECHARGING" : "READY", 1.f - s.dashCd / std::max(0.01f, dashMax), s.dashCd <= 0.f, sf::Color(120, 200, 255), Act::Dash},
-        {"BOMB", "x" + std::to_string(m_bombs), m_bombs > 0 ? 1.f : 0.f, m_bombs > 0, sf::Color(255, 130, 60), Act::Bomb},
-        {"OVERDRIVE", m_odT > 0.f ? "ACTIVE!!" : m_meter >= 1.f ? "READY!" : std::to_string(static_cast<int>(m_meter * 100.f)) + "%",
+        {I_FIRE, rail ? "RAILSTORM" : SHORT_WEAPON[static_cast<int>(m_weapon)],
+         m_weapon != Weapon::Blaster && m_weaponT > 0.f ? m_weaponT / (WEAPON_TIME * m_perks.powerTime) : 1.f, true,
+         m_weapon == Weapon::Chaos ? rainbow : rail ? EVOS[0].col : sf::Color(255, 220, 120), Act::Fire},
+        {I_DASH, hasEvo(Evo::CometDrive) ? "COMET" : "", 1.f - s.dashCd / std::max(0.01f, dashMax), s.dashCd <= 0.f, sf::Color(120, 200, 255), Act::Dash},
+        {I_BOMB, "x" + std::to_string(m_bombs), m_bombs > 0 ? 1.f : 0.f, m_bombs > 0, sf::Color(255, 130, 60), Act::Bomb},
+        {I_OD, m_odT > 0.f ? "ACTIVE" : m_meter >= 1.f ? "READY" : std::to_string(static_cast<int>(m_meter * 100.f)) + "%",
          m_odT > 0.f ? m_odT / OVERDRIVE_TIME : m_meter, m_meter >= 1.f || m_odT > 0.f, m_meter >= 1.f || m_odT > 0.f ? rainbow : sf::Color(255, 180, 40), Act::Overdrive},
-        {worm ? "WORMHOLE" : nSlots == 6 ? "HYPER" : "HYPERSPACE", s.hyperCd > 0.f ? "RECHARGING" : "READY", 1.f - s.hyperCd / std::max(0.01f, hyperMax), s.hyperCd <= 0.f,
+        {I_HYPER, worm ? "WORMHOLE" : "", 1.f - s.hyperCd / std::max(0.01f, hyperMax), s.hyperCd <= 0.f,
          worm ? sf::Color(200, 140, 255) : sf::Color(150, 220, 255), Act::Hyper},
-        {"TRACTOR", m_tractor[0].active ? "HOLDING" : s.tractorCd > 0.f ? "RECHARGING" : "READY",
-         1.f - s.tractorCd / tractorCooldown(std::max(1, tractorLvl)), s.tractorCd <= 0.f && !m_tractor[0].active, sf::Color(140, 255, 200), Act::Tractor},
+        {I_TRACTOR, m_tractor[0].active ? "HOLD" : "", 1.f - s.tractorCd / tractorCooldown(std::max(1, tractorLvl)),
+         s.tractorCd <= 0.f && !m_tractor[0].active, sf::Color(140, 255, 200), Act::Tractor},
     };
+    struct Label { std::string s; sf::Vector2f p; unsigned size; sf::Color col; };
+    std::vector<Label> labels;
     gfx::VA va{sf::PrimitiveType::Triangles};
+    auto arc = [&](sf::Vector2f c, float r, float a0, float a1, float th, sf::Color col) {
+        const int n = 14;
+        for (int k = 0; k < n; k++)
+            gfx::line(va, c + dir(a0 + (a1 - a0) * k / n) * r, c + dir(a0 + (a1 - a0) * (k + 1) / n) * r, th, col);
+    };
+    // One simple, readable picture per action. dir() is degrees, 0 = right, 90 = down.
+    auto icon = [&](Icon ic, sf::Vector2f c, sf::Color col) {
+        sf::Color hi = mix(col, sf::Color::White, 0.45f);
+        switch (ic) {
+            case I_FIRE:   // crosshair
+                gfx::ring(va, c, 13.f, 3.f, col, 28);
+                for (int k = 0; k < 4; k++) gfx::line(va, c + dir(k * 90.f) * 6.f, c + dir(k * 90.f) * 19.f, 3.f, col);
+                gfx::circle(va, c, 2.5f, hi, 10);
+                break;
+            case I_DASH:   // double chevron + speed lines
+                for (int k = 0; k < 2; k++) {
+                    float x = c.x - 6.f + k * 12.f;
+                    gfx::line(va, {x - 7.f, c.y - 12.f}, {x + 4.f, c.y}, 4.f, k ? hi : col);
+                    gfx::line(va, {x + 4.f, c.y}, {x - 7.f, c.y + 12.f}, 4.f, k ? hi : col);
+                }
+                for (int k = -1; k <= 1; k++) gfx::line(va, {c.x - 22.f, c.y + k * 7.f}, {c.x - 14.f, c.y + k * 7.f}, 2.f, util::alpha(col, 150));
+                break;
+            case I_BOMB:   // round bomb, cap, fuse, spark
+                gfx::circle(va, c + sf::Vector2f{-3.f, 4.f}, 12.f, col, 24);
+                gfx::circle(va, c + sf::Vector2f{-7.f, 0.f}, 3.5f, util::alpha(hi, 200), 10);
+                gfx::rect(va, c + sf::Vector2f{1.f, -13.f}, {7.f, 6.f}, hi);
+                gfx::line(va, c + sf::Vector2f{5.f, -13.f}, c + sf::Vector2f{10.f, -19.f}, 2.f, hi);
+                gfx::circle(va, c + sf::Vector2f{12.f, -20.f}, 3.f + std::sin(m_time * 18.f), sf::Color(255, 240, 160), 8);
+                break;
+            case I_OD:   // lightning bolt
+                gfx::poly(va, c, {{3.f, -18.f}, {-10.f, 3.f}, {-1.f, 3.f}, {-4.f, 18.f}, {10.f, -4.f}, {1.f, -4.f}}, 0.f, 1.f, col, hi);
+                break;
+            case I_HYPER:   // spiral warp
+                for (int k = 0; k < 40; k++) {
+                    float t0 = k / 40.f, t1 = (k + 1) / 40.f;
+                    float r0 = 2.f + t0 * 15.f, r1 = 2.f + t1 * 15.f, ang = m_time * 120.f;
+                    gfx::line(va, c + dir(ang + t0 * 760.f) * r0, c + dir(ang + t1 * 760.f) * r1, 2.6f, mix(hi, col, t0));
+                }
+                break;
+            case I_TRACTOR:   // horseshoe magnet, opening upward, with pull lines
+                arc(c + sf::Vector2f{0.f, 2.f}, 10.f, 0.f, 180.f, 7.f, col);
+                gfx::rect(va, c + sf::Vector2f{-13.5f, -12.f}, {7.f, 14.f}, col);
+                gfx::rect(va, c + sf::Vector2f{6.5f, -12.f}, {7.f, 14.f}, col);
+                gfx::rect(va, c + sf::Vector2f{-13.5f, -16.f}, {7.f, 5.f}, hi);
+                gfx::rect(va, c + sf::Vector2f{6.5f, -16.f}, {7.f, 5.f}, hi);
+                for (int k = -1; k <= 1; k++) gfx::line(va, c + sf::Vector2f{k * 5.f, -20.f}, c + sf::Vector2f{k * 5.f, -24.f}, 2.f, util::alpha(hi, 160));
+                break;
+        }
+    };
+    // The bound input, drawn as what's printed on it: PlayStation shapes, coloured Xbox letters,
+    // shoulder/trigger tags, a mouse for click, or a keycap for keyboard keys.
+    auto badge = [&](Act a, sf::Vector2f c) {
+        const int i = static_cast<int>(a);
+        if (m_padLast) {
+            int in = m_set.pads[i];
+            if (in >= PAD_SOUTH && in <= PAD_NORTH) {
+                gfx::circle(va, c, 12.f, sf::Color(20, 20, 30), 24);
+                gfx::ring(va, c, 12.f, 2.f, sf::Color(200, 200, 215), 24);
+                if (m_padSony) {
+                    switch (in) {
+                        case PAD_SOUTH: {   // cross
+                            sf::Color k(120, 170, 255);
+                            gfx::line(va, c + sf::Vector2f{-5.5f, -5.5f}, c + sf::Vector2f{5.5f, 5.5f}, 2.6f, k);
+                            gfx::line(va, c + sf::Vector2f{-5.5f, 5.5f}, c + sf::Vector2f{5.5f, -5.5f}, 2.6f, k);
+                            break;
+                        }
+                        case PAD_EAST: gfx::ring(va, c, 6.f, 2.4f, sf::Color(255, 100, 110), 20); break;   // circle
+                        case PAD_WEST: {   // square
+                            sf::Color k(245, 130, 210);
+                            gfx::line(va, c + sf::Vector2f{-5.5f, -5.5f}, c + sf::Vector2f{5.5f, -5.5f}, 2.4f, k);
+                            gfx::line(va, c + sf::Vector2f{5.5f, -5.5f}, c + sf::Vector2f{5.5f, 5.5f}, 2.4f, k);
+                            gfx::line(va, c + sf::Vector2f{5.5f, 5.5f}, c + sf::Vector2f{-5.5f, 5.5f}, 2.4f, k);
+                            gfx::line(va, c + sf::Vector2f{-5.5f, 5.5f}, c + sf::Vector2f{-5.5f, -5.5f}, 2.4f, k);
+                            break;
+                        }
+                        default: {   // triangle
+                            sf::Color k(90, 220, 170);
+                            sf::Vector2f t{c.x, c.y - 6.5f}, l{c.x - 6.5f, c.y + 5.f}, r{c.x + 6.5f, c.y + 5.f};
+                            gfx::line(va, t, l, 2.4f, k); gfx::line(va, l, r, 2.4f, k); gfx::line(va, r, t, 2.4f, k);
+                            break;
+                        }
+                    }
+                } else {
+                    static const sf::Color XC[4] = {{90, 200, 90}, {230, 80, 80}, {80, 140, 240}, {240, 200, 60}};
+                    gfx::circle(va, c, 10.f, XC[in - PAD_SOUTH], 24);
+                    labels.push_back({PAD_NAMES_XBOX[in], c + sf::Vector2f{0.5f, 0.5f}, 8, sf::Color(15, 15, 25)});
+                }
+                return;
+            }
+            std::string n = padName(in);
+            if (in >= PAD_DUP && in <= PAD_DRIGHT) n = n.substr(2);   // "UP", "DOWN"...
+            float w = 12.f + n.size() * 7.f;
+            gfx::rect(va, c - sf::Vector2f{w / 2.f, 9.f}, {w, 18.f}, sf::Color(200, 200, 215));
+            gfx::rect(va, c - sf::Vector2f{w / 2.f - 2.f, 7.f}, {w - 4.f, 14.f}, sf::Color(20, 20, 30));
+            labels.push_back({n, c + sf::Vector2f{0.5f, 0.5f}, 7, sf::Color(230, 230, 240)});
+            return;
+        }
+        if (a == Act::Fire && m_set.mouseAim && m_mouseAimOn) {   // mouse, left button lit
+            gfx::rect(va, c - sf::Vector2f{8.f, 11.f}, {16.f, 22.f}, sf::Color(230, 230, 240));
+            gfx::rect(va, c - sf::Vector2f{6.f, 9.f}, {5.5f, 7.f}, sf::Color(255, 120, 60));
+            gfx::line(va, c + sf::Vector2f{0.f, -11.f}, c + sf::Vector2f{0.f, -1.f}, 1.5f, sf::Color(20, 20, 30));
+            gfx::line(va, c + sf::Vector2f{-8.f, -1.f}, c + sf::Vector2f{8.f, -1.f}, 1.5f, sf::Color(20, 20, 30));
+            return;
+        }
+        std::string n = keyName(m_set.keys[i]);
+        float w = std::max(20.f, 10.f + n.size() * 7.f);
+        gfx::rect(va, c - sf::Vector2f{w / 2.f, 9.f}, {w, 18.f}, sf::Color(230, 230, 240));
+        gfx::rect(va, c + sf::Vector2f{-w / 2.f, 6.f}, {w, 3.f}, sf::Color(150, 150, 170));   // keycap lip
+        labels.push_back({n, c + sf::Vector2f{0.5f, -0.5f}, 7, sf::Color(15, 15, 25)});
+    };
     for (int i = 0; i < nSlots; i++) {
         const Slot& sl = slots[i];
-        sf::Vector2f p{x0 + i * (w + gap), y};
-        gfx::rect(va, p - sf::Vector2f{2, 2}, {w + 4.f, h + 4.f}, sl.ready ? util::alpha(sl.col, 200) : sf::Color(60, 60, 80, 200));
-        gfx::rect(va, p, {w, h}, sf::Color(10, 10, 22, 225));
-        gfx::rect(va, p + sf::Vector2f{0.f, h - 5.f}, {w * std::clamp(sl.fill, 0.f, 1.f), 5.f}, util::alpha(sl.col, sl.ready ? 255 : 140));
-        std::string key = bindLabel(sl.act);
-        float kw = 14.f + key.size() * 8.f;
-        gfx::rect(va, {p.x + w - kw - 4.f, p.y + 4.f}, {kw, 16.f}, sf::Color(230, 230, 240));
+        sf::Vector2f p{x0 + i * (S + gap), y};
+        sf::Color frame = sl.ready ? util::alpha(sl.col, 210) : sf::Color(60, 60, 80, 200);
+        gfx::rect(va, p - sf::Vector2f{2, 2}, {S + 4.f, S + 4.f}, frame);
+        gfx::rect(va, p, {S, S}, sf::Color(10, 10, 22, 230));
+        float f = std::clamp(sl.fill, 0.f, 1.f);
+        if (!sl.ready && f < 1.f)   // recharge: the box fills up from the bottom
+            gfx::rect(va, {p.x, p.y + S * (1.f - f)}, {S, S * f}, util::alpha(sl.col, 45));
+        gfx::rect(va, p + sf::Vector2f{0.f, S - 5.f}, {S * f, 5.f}, util::alpha(sl.col, sl.ready ? 255 : 140));
+        icon(sl.icon, p + sf::Vector2f{S / 2.f, sl.info.empty() ? S / 2.f + 5.f : S / 2.f + 1.f}, sl.ready ? sl.col : sf::Color(110, 110, 130));
+        if (!sl.info.empty()) {
+            labels.push_back({sl.info, {p.x + S / 2.f, p.y + S - 13.f}, sl.info.size() > 9 ? 6u : 7u, util::alpha(sl.col, sl.ready ? 255 : 170)});
+        }
+        badge(sl.act, {p.x + S / 2.f, p.y});   // sits on the top edge
     }
     m_scene.draw(va);
-    for (int i = 0; i < nSlots; i++) {
-        const Slot& sl = slots[i];
-        sf::Vector2f p{x0 + i * (w + gap), y};
-        std::string key = bindLabel(sl.act);
-        float kw = 14.f + key.size() * 8.f;
-        text(key, {p.x + w - 4.f - kw / 2.f, p.y + 12.f}, 8, sf::Color(15, 15, 25), 0.5f);
-        text(sl.name, {p.x + 8.f, p.y + 14.f}, 10, sl.ready ? sf::Color::White : sf::Color(150, 150, 170), 0.f, 2.f);
-        text(sl.info, {p.x + 8.f, p.y + 32.f}, 8, util::alpha(sl.col, sl.ready ? 255 : 170), 0.f, 2.f);
-    }
+    for (const auto& l : labels) text(l.s, l.p, l.size, l.col, 0.5f, 0.f);
 }
 
 void Game::drawCrosshair() {
@@ -1155,10 +1270,11 @@ void Game::drawBossCutscene() {
 
 void Game::drawTitle() {
     gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 90));
-    float panelY = 478.f;
-    gfx::rect(m_top, {W / 2 - 330.f, panelY - 30.f}, {660.f, 236.f}, sf::Color(10, 10, 25, 200));
-    gfx::rect(m_top, {W / 2 - 330.f, panelY - 30.f}, {660.f, 3.f}, hsv(m_time * 100.f, 0.7f, 1.f));
-    gfx::rect(m_top, {W / 2 - 330.f, panelY + 203.f}, {660.f, 3.f}, hsv(m_time * 100.f + 180.f, 0.7f, 1.f));
+    const float panelY = 478.f;
+    for (float x : {40.f, W - 280.f}) {   // backing for the two side cards
+        gfx::rect(m_top, {x, panelY - 30.f}, {240.f, 236.f}, sf::Color(10, 10, 25, 200));
+        gfx::rect(m_top, {x, panelY - 30.f}, {240.f, 3.f}, hsv(m_time * 100.f + x, 0.7f, 1.f));
+    }
     m_scene.draw(m_top);
     m_top.clear();
 
@@ -1174,10 +1290,10 @@ void Game::drawTitle() {
     wobble(GAME_TITLE, 104.f, 68, false, sf::Color::White);
     wobble("BLAST EVERYTHING", 180.f, 30, true, sf::Color::White);
     std::string items[] = {"START", std::string("MODE: ") + MODES[static_cast<int>(m_mode)].name,
-                           m_nPlayers == 2 ? "PLAYERS: 2 (CO-OP)" : "PLAYERS: 1", "HANGAR", "ACHIEVEMENTS", "SETTINGS", "QUIT"};
+                           m_nPlayers == 2 ? "PLAYERS: 2 (CO-OP)" : "PLAYERS: 1", "HANGAR", "SCOREBOARD", "ACHIEVEMENTS", "SETTINGS", "QUIT"};
     if (m_titleSel == 1) items[1] = std::string("MODE: < ") + MODES[static_cast<int>(m_mode)].name + " >";
     if (m_titleSel == 2) items[2] = m_nPlayers == 2 ? "PLAYERS: < 2 (CO-OP) >" : "PLAYERS: < 1 >";
-    for (int i = 0; i < 7; i++) button(items[i], {W / 2, 236.f + i * 27.f}, 12, i == m_titleSel, i);
+    for (int i = 0; i < 8; i++) button(items[i], {W / 2, 262.f + i * 34.f}, 12, i == m_titleSel, i);
     {
         std::string desc = MODES[static_cast<int>(m_mode)].desc;
         if (m_mode == Mode::Daily) {
@@ -1186,7 +1302,7 @@ void Game::drawTitle() {
             desc = "TODAY: " + mutatorNames();
             m_muts = keep;
         }
-        text(desc, {W / 2, 434.f}, 8, sf::Color(255, 200, 60), 0.5f, 2.f);
+        text(desc, {W / 2, 554.f}, 8, sf::Color(255, 200, 60), 0.5f, 2.f);
     }
     {
         gfx::VA icon{sf::PrimitiveType::Triangles};
@@ -1196,17 +1312,6 @@ void Game::drawTitle() {
     }
     drawLevelBar({24.f, 28.f}, 260.f);
 
-    {
-        std::string head = m_mode == Mode::Arcade ? "- HIGH SCORES -" : m_mode == Mode::BossRush ? "- BOSS RUSH SCORES -" : "- TODAY'S DAILY SCORES -";
-        text(head, {W / 2, panelY - 6.f}, 12, sf::Color(255, 200, 60), 0.5f);
-        if (m_scores.empty()) text("NO SCORES YET. BE THE FIRST.", {W / 2, panelY + 80.f}, 10, sf::Color(170, 170, 190), 0.5f);
-        for (size_t i = 0; i < std::min<size_t>(m_scores.size(), 8); i++) {
-            const auto& h = m_scores[i];
-            char line[64];
-            std::snprintf(line, sizeof line, "%2zu. %-3s  %9ld   WAVE %2d", i + 1, h.name.c_str(), h.score, h.wave);
-            text(line, {W / 2, panelY + 22.f + i * 22.f}, 12, i == 0 ? hsv(m_time * 200.f, 0.5f, 1.f) : sf::Color(220, 220, 230), 0.5f);
-        }
-    }
     {   // side cards: legends worth chasing on the left, a slice of lore on the right. Slow crossfade, no motion.
         auto card = [&](const char* head, const LoreCard* cards, int count, float x, float period, float offset) {
             float t = (m_time + offset) / period;

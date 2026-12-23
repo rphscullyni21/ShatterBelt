@@ -64,9 +64,12 @@ Keyboard, mouse and gamepad all work. Every menu can be clicked with the mouse.
 **Mouse**: a crosshair follows the cursor and the ship turns to face it. Left click fires, right
 click thrusts. You can turn the crosshair off in Settings > Controls.
 
-**Weapon bar**: the bar along the bottom of the screen shows Fire, Dash, Bomb, Overdrive and
-Hyperspace, each with its cooldown or ammo and the key or button it's bound to. The labels
-switch between keyboard and PlayStation or Xbox names depending on what you last touched.
+**Weapon bar**: the square boxes along the bottom of the screen are Fire (crosshair), Dash
+(double arrow), Bomb, Overdrive (lightning bolt), Hyperspace (spiral) and, once bought, Tractor
+Beam (magnet). Each box fills up as it recharges and shows ammo or charge where that matters.
+The tag on top of each box is the key or button it's bound to: a keycap on keyboard, a mouse
+for click-to-fire, the cross / circle / square / triangle shapes on a PlayStation pad, and the
+coloured A / B / X / Y on an Xbox pad. It follows whatever you last touched.
 
 **Button map**: Settings > Controls > Button Map lists every action with a keyboard column and a
 controller column. Pick one, press Enter, then press the new key or button. There's a Reset to
@@ -265,7 +268,8 @@ but it is not a medical guarantee for people with photosensitive epilepsy.
 - Wave clear bonus, tripled if you didn't get hit. Extra life every 30,000.
 - **Lives are capped at 3** (4 in co-op). Any extra life you'd get past the cap (score, 1UP, loot, perk) becomes a 15-second shield instead.
 - Top 10 high scores per mode with 3-letter initials (type them, or pick letters with
-  up/down on a pad), saved to `shatterbelt_scores.txt` and friends.
+  up/down on a pad), saved to `shatterbelt_scores.txt` and friends. SCOREBOARD on the title
+  menu shows them, with left/right to flip between Arcade, Boss Rush and today's Daily.
 
 ### OVERDRIVE
 Kills fill the meter. Press **C** when it's full: 8 seconds of invincibility, a 7-way
@@ -425,7 +429,8 @@ to the `.exe` too (including `sfml-audio-3.dll`, which the original didn't need)
 `--wave N` starts on wave N (every 5th wave is a boss), `--demo` starts an autopilot run,
 `--mutator N` forces a mutator (1 to 10), `--lives N`, `--hangar 0|1` opens the Hangar, `--mute`,
 `--players 2` (co-op), `--level N` (start at pilot level N), `--mode 0|1|2` (arcade, boss rush, daily), `--bot` (a real run flown by
-the autopilot, so saves and achievements count), `--screen settings|achievements`,
+the autopilot, so saves and achievements count), `--screen settings|achievements|scores`,
+`--pad-labels 1|2` (show the weapon bar's PlayStation or Xbox button symbols without a pad),
 `--prize N` (the first loot box opens early with prize N: 6 god mode, 7 wingman, 8 antimatter bomb),
 `--evo N` (start with evolution N: 0 Railstorm, 1 Cluster Mortar, 2 Storm Crown, 3 Comet Drive),
 `--end-after S` (end the run after S seconds, to test game over and the replay),

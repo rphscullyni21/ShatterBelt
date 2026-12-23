@@ -52,7 +52,9 @@ Game::Game(const Options& opt) : m_opt(opt) {
         if (m_opt.hangarTab >= 0) { m_state = State::Hangar; m_hangarTab = m_opt.hangarTab; m_hangarSel = m_hangarTab == 1 ? m_save.skin : 2; }
         if (m_opt.screen == "settings") openSettings(State::Title);
         if (m_opt.screen == "achievements") m_state = State::Achievements;
+        if (m_opt.screen == "scores") m_state = State::Scores;
     }
+    if (m_opt.padLabels > 0) { m_padLast = true; m_padSony = m_opt.padLabels == 1; }
 }
 
 void Game::run() {
@@ -266,7 +268,7 @@ void Game::handleEvent(const sf::Event& ev) {
 void Game::onKey(sf::Keyboard::Key k) {
     using K = sf::Keyboard::Key;
     m_idleT = 0.f;
-    m_padLast = false;
+    m_padLast = m_opt.padLabels > 0;   // the test flag keeps controller labels showing
     if (m_state == State::Controls) { controlsKey(k); return; }   // first, so any key can be bound
 
     if (k == K::F2) { m_set.crt = !m_set.crt; saveSettings(); return; }
@@ -280,8 +282,8 @@ void Game::onKey(sf::Keyboard::Key k) {
 
     switch (m_state) {
         case State::Title:
-            if (up) sel(m_titleSel, 7, -1);
-            else if (down) sel(m_titleSel, 7, 1);
+            if (up) sel(m_titleSel, 8, -1);
+            else if (down) sel(m_titleSel, 8, 1);
             else if ((left || right) && m_titleSel == 1) {
                 m_mode = static_cast<Mode>((static_cast<int>(m_mode) + (right ? 1 : 2)) % 3);
                 loadScores();
@@ -294,9 +296,10 @@ void Game::onKey(sf::Keyboard::Key k) {
                     case 0: newRun(false); break;
                     case 1: m_mode = static_cast<Mode>((static_cast<int>(m_mode) + 1) % 3); loadScores(); break;
                     case 3: m_state = State::Hangar; m_hangarSel = 0; break;
-                    case 4: m_state = State::Achievements; break;
-                    case 5: openSettings(State::Title); break;
-                    case 6: m_window.close(); break;
+                    case 4: m_state = State::Scores; break;
+                    case 5: m_state = State::Achievements; break;
+                    case 6: openSettings(State::Title); break;
+                    case 7: m_window.close(); break;
                     default: break;
                 }
             } else if (k == K::H) { m_state = State::Hangar; m_hangarSel = 0; }
@@ -304,6 +307,10 @@ void Game::onKey(sf::Keyboard::Key k) {
             break;
         case State::Hangar:
             hangarKey(k);
+            break;
+        case State::Scores:
+            if (left || right) scoreboardMode(right ? 1 : -1);
+            else if (k == K::Escape || k == K::Backspace || ok) { m_state = State::Title; m_audio.play(Sfx::Select, 50.f); }
             break;
         case State::Achievements:
             if (up) m_achScroll = std::max(0, m_achScroll - 1);

@@ -47,6 +47,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--end-after")) opt.endAfter = static_cast<float>(std::atof(next()));
         else if (!std::strcmp(argv[i], "--level")) opt.level = std::atoi(next());
         else if (!std::strcmp(argv[i], "--screen")) opt.screen = next();
+        else if (!std::strcmp(argv[i], "--pad-labels")) opt.padLabels = std::atoi(next());
         else if (!std::strcmp(argv[i], "--shot-every")) opt.shotEvery = static_cast<float>(std::atof(next()));
     }
     // Run from the folder that holds the executable so assets/ and the score file are found

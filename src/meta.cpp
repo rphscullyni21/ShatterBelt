@@ -213,7 +213,7 @@ void Game::onMouse(sf::Vector2i pixel, bool click) {
     if (!click && pixel == m_lastMouse) return;
     m_lastMouse = pixel;
     m_idleT = 0.f;
-    m_padLast = false;
+    m_padLast = m_opt.padLabels > 0;
     if (m_state == State::Playing) { if (m_set.mouseAim) m_mouseAimOn = true; return; }
     sf::Vector2f p = m_window.mapPixelToCoords(pixel, m_letterbox);
     // Hover is deliberately lazy: the pointer has to travel a real distance since the last
@@ -235,7 +235,7 @@ void Game::activateHit(int id, bool click) {
     auto hover = [&](int& sel, int v) {
         if (sel != v) { sel = v; m_hoverMoved = true; m_audio.play(Sfx::Select, 30.f, 1.4f); }
     };
-    if (id >= 0 && id < 7) {   // title menu
+    if (id >= 0 && id < 8) {   // title menu
         hover(m_titleSel, id);
         if (click) onKey(id == 1 ? K::Right : K::Enter);
     } else if (id >= 100 && id < 200) {
@@ -244,6 +244,8 @@ void Game::activateHit(int id, bool click) {
         if (click && was) onKey(K::Enter);   // first click selects, second click buys / equips
     } else if (id == 200 || id == 201) {
         if (click && m_hangarTab != id - 200) onKey(K::Tab);
+    } else if (id >= 960 && id < 963) {   // scoreboard mode tabs
+        if (click) scoreboardMode(id - 960 - static_cast<int>(m_mode));
     } else if (id == 299 || id == 399) {
         if (click) onKey(K::Escape);
     } else if (id >= 400 && id < 450) {
@@ -572,6 +574,45 @@ void Game::drawAchievements() {
         sf::Color rc = a.skin >= 0 ? (SKINS[a.skin].rainbow ? hsv(m_time * 200.f, 0.6f, 1.f) : mix(SKINS[a.skin].hull, sf::Color::White, 0.3f)) : sf::Color(150, 235, 255);
         text(reward, {W - 150.f, y}, 10, have ? rc : util::alpha(rc, 120), 1.f);
     }
+    button("BACK", {W / 2, 680.f}, 12, true, 399);
+}
+
+// ======================================================================= scoreboard
+// Its own screen off the title menu (Nick moved it off the title). LEFT/RIGHT or the tabs pick the mode.
+
+void Game::scoreboardMode(int d) {
+    if (d == 0) return;
+    m_mode = static_cast<Mode>(((static_cast<int>(m_mode) + d) % 3 + 3) % 3);
+    loadScores();
+    m_audio.play(Sfx::Select, 50.f);
+}
+
+void Game::drawScoreboard() {
+    gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 160));
+    gfx::rect(m_top, {240.f, 100.f}, {W - 480.f, 548.f}, sf::Color(10, 10, 25, 220));
+    gfx::rect(m_top, {240.f, 100.f}, {W - 480.f, 3.f}, hsv(m_time * 100.f, 0.7f, 1.f));
+    const float tabW = 240.f, tabX0 = W / 2 - 1.5f * tabW;
+    for (int i = 0; i < 3; i++) {
+        bool on = static_cast<int>(m_mode) == i;
+        gfx::rect(m_top, {tabX0 + i * tabW + 6.f, 124.f}, {tabW - 12.f, 34.f}, on ? sf::Color(255, 140, 0, 200) : sf::Color(35, 35, 55, 220));
+        hit(sf::FloatRect({tabX0 + i * tabW + 6.f, 124.f}, {tabW - 12.f, 34.f}), 960 + i);
+    }
+    m_scene.draw(m_top);
+    m_top.clear();
+
+    text("SCOREBOARD", {W / 2, 56.f}, 28, sf::Color::White, 0.5f, 3.f);
+    for (int i = 0; i < 3; i++)
+        text(MODES[i].name, {tabX0 + i * tabW + tabW / 2, 141.f}, 10, static_cast<int>(m_mode) == i ? sf::Color(20, 20, 30) : sf::Color(170, 170, 190), 0.5f);
+    text("RANK  NAME        SCORE    WAVE", {W / 2, 196.f}, 10, sf::Color(255, 200, 60), 0.5f);
+    if (m_scores.empty()) text(m_mode == Mode::Daily ? "NO SCORES TODAY YET. BE THE FIRST." : "NO SCORES YET. BE THE FIRST.", {W / 2, 360.f}, 12, sf::Color(170, 170, 190), 0.5f);
+    for (size_t i = 0; i < std::min<size_t>(m_scores.size(), 10); i++) {
+        const auto& h = m_scores[i];
+        char line[64];
+        std::snprintf(line, sizeof line, "%2zu.  %-3s   %11ld     %3d", i + 1, h.name.c_str(), h.score, h.wave);
+        sf::Color c = i == 0 ? hsv(m_time * 200.f, 0.5f, 1.f) : i < 3 ? sf::Color(255, 225, 150) : sf::Color(220, 220, 230);
+        text(line, {W / 2, 232.f + i * 34.f}, 14, c, 0.5f, i == 0 ? 2.f : 0.f);
+    }
+    text("LEFT / RIGHT TO SWITCH MODE", {W / 2, 624.f}, 8, sf::Color(150, 150, 180), 0.5f);
     button("BACK", {W / 2, 680.f}, 12, true, 399);
 }
 

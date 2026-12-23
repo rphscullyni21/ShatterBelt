@@ -246,7 +246,7 @@ struct Input {
 
 struct HighScore { std::string name; long score; int wave; };
 
-enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Settings, LevelUp, Controls, Guide, Replay };
+enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Scores, Settings, LevelUp, Controls, Guide, Replay };
 enum class Phase { Intro, Active, Clear, BossIntro };
 
 struct Options {
@@ -268,7 +268,8 @@ struct Options {
     int boss = -1;              // testing: the first boss of the run is this BossKind
     int prize = -1;             // testing: first loot box comes at once and holds this prize
     bool prizeTest = false;
-    std::string screen;         // testing: "settings" or "achievements"
+    std::string screen;         // testing: "settings", "achievements" or "scores"
+    int padLabels = 0;          // testing: show controller labels as if a pad were used (1 PlayStation, 2 Xbox)
 };
 
 // ----------------------------------------------------------------- game
@@ -316,6 +317,8 @@ private:
     void unlock(Ach a);
     void onBossKilled(BossKind k);
     void drawAchievements();
+    void drawScoreboard();
+    void scoreboardMode(int d);
     void drawSettings();
     void settingsKey(sf::Keyboard::Key k);
     void applySettings(bool window);
