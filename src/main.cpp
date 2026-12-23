@@ -53,6 +53,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--ad")) opt.ad = std::atoi(next());
         else if (!std::strcmp(argv[i], "--ad-break")) opt.adBreak = true;
         else if (!std::strcmp(argv[i], "--flee")) opt.flee = true;
+        else if (!std::strcmp(argv[i], "--boss-hp")) opt.bossHp = static_cast<float>(std::atof(next()));
         else if (!std::strcmp(argv[i], "--ally")) opt.ally = std::atoi(next());
         else if (!std::strcmp(argv[i], "--googly")) opt.googly = true;
         else if (!std::strcmp(argv[i], "--shot-every")) opt.shotEvery = static_cast<float>(std::atof(next()));

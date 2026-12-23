@@ -1613,6 +1613,7 @@ void Game::spawnBoss(int cycle) {
     if (level > 0) b.name += " MK" + std::to_string(level + 1);
     if (grudge) { b.grudge = true; b.maxHp *= 1.2f; }
     b.hp = b.maxHp;
+    if (m_opt.bossHp > 0.f) b.hp = b.maxHp * std::min(1.f, m_opt.bossHp);
     m_boss = b;
 }
 

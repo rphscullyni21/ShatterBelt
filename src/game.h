@@ -301,6 +301,7 @@ struct Options {
     int ad = -1;                // testing: a pop-up ad of this kind appears straight away
     bool adBreak = false;       // testing: every wave clear has an ad break
     bool flee = false;          // testing: beaten bosses always run away
+    float bossHp = -1.f;        // testing: bosses start with this fraction of their health
     int ally = -1;              // testing: start with this ally
     bool googly = false;        // testing: googly eyes on
 };

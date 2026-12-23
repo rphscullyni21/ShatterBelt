@@ -354,7 +354,7 @@ void Game::drawBursts() {
         gfx::poly(va, b.pos, star, b.rot, R + 4.f, sf::Color(10, 10, 15, u8(255 * a)), sf::Color(10, 10, 15, u8(255 * a)));
         gfx::poly(va, b.pos, star, b.rot, R, util::alpha(b.col, 255 * a), util::alpha(mix(b.col, sf::Color::White, 0.6f), 255 * a));
         m_scene.draw(va);
-        unsigned sz = static_cast<unsigned>(std::clamp(R * 0.42f, 10.f, 26.f));
+        unsigned sz = static_cast<unsigned>(std::clamp(std::min(R * 0.42f, R * 1.55f / static_cast<float>(b.text.size())), 8.f, 26.f));   // fits inside the burst
         text(b.text, b.pos, sz, sf::Color(20, 15, 30, u8(255 * a)), 0.5f, 0.f);
     }
 }

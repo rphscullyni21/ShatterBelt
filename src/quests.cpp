@@ -278,6 +278,7 @@ void Game::startQuest(QuestKind q, int planet) {
     m_questDoneT = 0.f;
     m_lastQuest = m_wave;
     m_duckSpawned = 0;
+    m_muts = 0;   // the last wave's mutator doesn't follow you on a detour
     m_banner = "DETOUR!";
     m_subBanner = q == QuestKind::Planet ? std::string("LAND ON ") + planets()[planet].name : QUEST_TITLE[static_cast<int>(q)];
     m_audio.play(Sfx::Warning, 50.f, 1.4f);
@@ -367,7 +368,7 @@ void Game::updateQuest(float dt) {
     switch (m_quest) {
         case QuestKind::Planet: {
             QObj& pl = m_qobjs[0];
-            if (who >= 0 && len(m_ships[who].pos - pl.pos) < pl.r + 34.f) {
+            if (who >= 0 && m_phaseT > 1.0f && len(m_ships[who].pos - pl.pos) < pl.r + 34.f) {
                 m_ships[who].vel *= 0.2f;
                 openPlanet(m_questPlanet);
                 return;
@@ -759,8 +760,8 @@ void Game::drawEvent() {
     gfx::rect(va, bpos, bsize, sf::Color(150, 148, 140));   // kept under the bloom threshold so it doesn't haze
     gfx::tri(va, {bpos.x + 8.f, bpos.y + 116.f}, {bpos.x + 8.f, bpos.y + 152.f}, {face.x + 88.f, face.y - 34.f}, sf::Color(150, 148, 140));
     // caption box (yellow, top-left, like every comic ever)
-    gfx::rect(va, {px + 16.f, py + 16.f}, {560.f, 44.f}, sf::Color(10, 10, 12));
-    gfx::rect(va, {px + 19.f, py + 19.f}, {554.f, 38.f}, sf::Color(190, 165, 80));
+    gfx::rect(va, {px + 16.f, py + 16.f}, {600.f, 56.f}, sf::Color(10, 10, 12));
+    gfx::rect(va, {px + 19.f, py + 19.f}, {594.f, 50.f}, sf::Color(190, 165, 80));
     // name tag
     gfx::rect(va, {face.x - 120.f, py + 372.f}, {240.f, 30.f}, sf::Color(10, 10, 12));
     // the choice area / result area
@@ -771,7 +772,7 @@ void Game::drawEvent() {
             if (i == m_evSel) gfx::rect(va, {px + 26.f, cy + 12.f + i * 46.f}, {pw - 52.f, 38.f}, sf::Color(255, 140, 0, 70));
     m_scene.draw(va);
 
-    text(wrap(m_ev.caption, 62), {px + 30.f, py + 38.f}, 9, sf::Color(15, 10, 5), 0.f);
+    text(wrap(m_ev.caption, 60), {px + 30.f, py + 44.f}, 9, sf::Color(15, 10, 5), 0.f);
     text(wrap(m_ev.speech, 38), {bpos.x + bsize.x / 2.f, bpos.y + bsize.y / 2.f}, 12, sf::Color(10, 10, 14), 0.5f);
     text(m_ev.host, {face.x, py + 387.f}, 11, sf::Color(255, 230, 150), 0.5f);
     text(m_ev.place, {px + pw - 20.f, py + 38.f}, 10, sf::Color(255, 255, 255), 1.f, 3.f);

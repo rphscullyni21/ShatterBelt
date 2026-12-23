@@ -104,7 +104,7 @@ Leave it alone for a few seconds and an attract-mode demo plays itself.
 | Daily Challenge | Two wave mutators stacked on every wave, and the combo changes every day (the title screen shows today's). Each day gets its own high score table. |
 
 ### Achievements
-18 achievements. Some pay out shards, and most unlock a ship skin you can't buy:
+22 achievements. Some pay out shards, and most unlock a ship skin you can't buy:
 | Achievement | How | Reward |
 |---|---|---|
 | First Contact | Destroy your first rock | 25 shards |
@@ -125,6 +125,10 @@ Leave it alone for a few seconds and an attract-mode demo plays itself.
 | Pantheon | Defeat Zeus, Odin, Hera and Anubis (across any runs) | Starfarer skin |
 | Boss Collector | Defeat 10 different bosses (across any runs) | Pulp Rocket skin |
 | Snivelled | Make Lord Snivelton stop talking | 300 shards |
+| Ad Blocker | Close 15 pop-up ads (all runs) | 300 shards |
+| Good Samaritan | Rescue a stranded ally | 200 shards |
+| Tourist | Land on 3 planets in one run | 250 shards |
+| Grudge Match | Finish off a boss that ran away | 400 shards |
 
 ### Pilot levels and level-up perks
 Every kill earns XP at twice its base points (combo multipliers don't count, and wave bonuses count only a little), and XP carries over between runs. Your pilot level and XP bar
@@ -300,6 +304,11 @@ the whole screen turns into a rave.
 | X | +1 Bomb | |
 | 1 | 1UP | |
 | C | Overdrive Charge | fills the meter |
+| + | Health Pack | a white case with a green cross. +1 hull plating (up to 3 extra); if that's full, a life; if that's full too, a shield |
+
+Health packs never come out of the random hexagon roll. Big rocks sometimes drop one (twice as
+often when you're on your last life), saucers sometimes do, a boss always leaves one behind,
+shooting down a boss's pit crew drops one, and some detours and allies hand them out.
 
 ### Shards, the Hangar, upgrades and skins
 Smashed rocks, saucers and bosses drop **shards** (little glowing crystals). Fly near them to
@@ -397,6 +406,64 @@ timbre and speed, and the boss's lines show up in a speech bubble. Each one also
 The bosses are our own characters; Zeus, Odin, Hera, Anubis and the Flying Dutchman come from
 myth and legend.
 
+### Pop-up ads (yes, really)
+From wave 2, a pop-up ad now and then appears in the middle of space, because of course it does.
+They're spoofs of things everybody hates, from made-up companies: a subscription for your
+thrusters, a CAPTCHA that wants every square with an asteroid, the extended warranty people,
+cookie banners, surge pricing, printer ink, "you are the 1,000,000th pilot!", a 48 GB shield
+update, an ad-free plan that has ads, the space DMV, shrinkflation chips, hold music, a parking
+meter that only takes coins from 1987, the 1% battery, reply-all email, terms and conditions,
+"hot single stars in your area" (they're 6,000 kelvin) and a survey about being hit by a rock.
+- **Shoot the little red X** to close it: points, shards and a "CLICK!".
+- **Shoot the ad itself** and you've "clicked" it: thanks for your interest, here's another ad.
+- They never hurt you, they fade out after a while, and they clear away when a boss shows up.
+- Sometimes a wave ends with **an ad break**: "A WORD FROM OUR SPONSORS", a big billboard and a
+  SKIP AD button that counts down from 3. Press fire to skip and you get 5 shards for watching,
+  like every mobile game ever.
+
+### Detours: the star chart, planets, allies and skills
+After wave 2, and every few waves after that, a **STAR CHART** offers a side trip before the next
+wave. Pick one of three, or fly straight on for 40 shards. Each detour is short and happens in
+the same arena, so it stays an asteroids game:
+- **Land on a planet.** Fly into the landing ring and a comic-book panel opens: somebody to meet
+  and two or three things to say or do. There are seven places, all made up: Grandma Gorp's
+  space diner (three-eyed grandma, mystery stew), Captain Kessler on Rock 7B (retired pilot,
+  very long stories about the war with the space geese), the Department of Space Vehicles on
+  Planet Bureaucra, Blorp's yard sale at the Shattermall, the Serenity Rock Spa, the Oracle on
+  Kessra's last moon, and Truck Stop 9. Choices can give shards, hull plating, lives, bombs,
+  shields, a skill or an ally, or send a couple of angry saucers after you next wave.
+- **Distress call.** Fly into a stranded escape pod to hook it, then tow it to the beacon. Whoever
+  was inside joins you for the rest of the run.
+- **Space Post mail run.** Grab 6 parcels in 25 seconds. The last one needs a signature.
+- **Master Zoomba's flight dojo.** Fly through 6 gold rings in time to learn a new skill.
+- **Rubber duck season.** A bonus stage: four flocks of harmless rubber space ducks fly patterns
+  across the screen. Shoot all 24 for a PERFECT bonus of 10,000.
+
+**Allies** stay for the run and talk now and then:
+| Ally | What they do |
+|---|---|
+| Barnaby, a space barnacle | +1 hull plating at the start of every wave |
+| Byte, a robo-pup | fetches shards and power-ups toward you |
+| Big Rig Bertha, a trucker | bolts a turret on your wing that shoots the nearest rock |
+| Dr. Fizz, a space medic (has a website) | drops a health pack every 40 seconds |
+
+**Skills** also last the run: Barrel Roll (dashing sprays a ring of shots), Scrap Sense (+50%
+shards), Echo Shot (every 6th shot is a big piercing bolt) and Bomb Pockets (+1 bomb every wave).
+
+### Bosses that heal and bosses that run away
+- Once a boss is below about two thirds of its health, it now and then calls its **PIT CREW**: a
+  little medic drone flies in with a battery. If it reaches the boss, the boss gets 12% of its
+  health back. Shoot it down first and it drops a health pack for you.
+- Sometimes a beaten boss doesn't blow up. It yells something ("I'M TELLING MY MOTHER!!"),
+  limps, then rockets off the top of the screen. You get half the points and some loot, and it
+  **comes back at the next boss wave**, 20% tougher and holding a grudge. Finish it that time
+  for extra shards and the Grudge Match achievement. (Not in Boss Rush, and never the
+  Motherrock or the Rockworm.)
+
+### Comic-book sound effects
+Big explosions now and then throw up a comic-book starburst: KRAK!, BLAMMO!, KA-POW!, ZZZAP!,
+KABLOOIE! and friends. Bombs go WHOOOOM!, closing an ad goes CLICK!, getting hit goes OOF!
+
 ### Juice
 Screen shake, hit-stop, slow motion on death, particles everywhere, bloom, chromatic
 aberration, an optional CRT filter, and a parallax starfield. Every sound and both music
@@ -430,7 +497,12 @@ the autopilot, so saves and achievements count), `--screen settings|achievements
 `--prize N` (the first loot box opens early with prize N: 6 god mode, 7 wingman, 8 antimatter bomb),
 `--evo N` (start with evolution N: 0 Railstorm, 1 Cluster Mortar, 2 Storm Crown, 3 Comet Drive),
 `--end-after S` (end the run after S seconds, to test game over and the replay),
-`--boss N` (the run's first boss is boss N, 0 to 16 in the order listed above; try `--mode 1 --boss 7`).
+`--boss N` (the run's first boss is boss N, 0 to 16 in the order listed above; try `--mode 1 --boss 7`),
+`--quest N` (start with a detour: 1 planet, 2 distress call, 3 mail run, 4 dojo, 5 ducks),
+`--event N` (open planet N's comic panel, 0 to 6; with `--quest 1` it picks the planet),
+`--screen chart` (with `--bot`, opens the star chart), `--ad N` (pop-up ad N appears at once, 0 to 17),
+`--ad-break` (every wave clear has an ad break), `--flee` (beaten bosses always run away), `--boss-hp F` (bosses start at fraction F of their health),
+`--ally N` (start with ally N: 0 Barnaby, 1 Byte, 2 Bertha, 3 Dr. Fizz), `--googly` (you'll see).
 
 ---
 
@@ -451,6 +523,8 @@ src/
   tractor.cpp   the tractor beam
   bosses2.cpp   the Dreadnought, the Maw, Zeus and Baron Von Billings
   bosses3.cpp   the ten newest bosses, plus speech bubbles, minions and hazards every boss shares
+  ads.cpp       pop-up ads, the ad break, comic-book sound effects, a secret
+  quests.cpp    the star chart, detours, comic panels, allies, skills, the boss pit crew
 packaging/
   shatterbelt.ico / .rc    the Windows .exe icon (icon_1024.png is the full-size art)
   main.cpp      command line + startup
