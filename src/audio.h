@@ -15,6 +15,7 @@ enum class Sfx {
     Hit, Hurt, Pickup, Life, Combo, Dash, Hyper,
     Overdrive, Warning, WaveClear, Select, Shield, Ufo, BossRoar, Wormhole,
     Quack, AdPop, Kaching, Heal,
+    Virus, Error, Infected,
     COUNT
 };
 

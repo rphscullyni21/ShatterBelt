@@ -38,7 +38,6 @@ Game::Game(const Options& opt) : m_opt(opt) {
     applySettings(false);
     setupPost();
     updateLetterbox();
-    loadScores();
 
     m_nPlayers = m_opt.players;
     m_mode = static_cast<Mode>(std::clamp(m_opt.mode, 0, 2));
@@ -56,6 +55,7 @@ Game::Game(const Options& opt) : m_opt(opt) {
     }
     if (m_opt.padLabels > 0) { m_padLast = true; m_padSony = m_opt.padLabels == 1; }
     if (m_opt.googly) m_googly = true;
+    if (m_opt.talk >= 0) m_set.talk = m_opt.talk;   // test flag, not saved unless the settings are
 }
 
 void Game::run() {
@@ -94,7 +94,10 @@ void Game::run() {
 
 void Game::newRun(bool demo) {
     m_demo = demo;
-    if (demo && !m_opt.demo) { m_nPlayers = 1; m_mode = Mode::Arcade; }   // attract mode is always solo arcade
+    if (demo && !m_opt.demo) {   // attract mode is always solo arcade; the menu picks come back on the title
+        if (!m_savedMenu) { m_menuPlayers = m_nPlayers; m_menuMode = m_mode; m_savedMenu = true; }
+        m_nPlayers = 1; m_mode = Mode::Arcade;
+    }
     if (m_mode == Mode::Daily) util::rng().seed(static_cast<unsigned>(todayDate()));   // same opening for everyone today
     else util::rng().seed(std::random_device{}());
     loadScores();
@@ -120,7 +123,9 @@ void Game::newRun(bool demo) {
         if (m_nPlayers == 2) m_ships[p].pos = {W / 2 + (p == 0 ? -70.f : 70.f), H / 2};
     }
     m_rocks.clear(); m_newRocks.clear(); m_bullets.clear(); m_holes.clear(); m_ufos.clear();
-    m_pickups.clear(); m_popups.clear(); m_blasts.clear(); m_boss.reset();
+    m_pickups.clear(); m_popups.clear();
+    clearRunEntities();
+    m_slowmo = m_hitstop = 0.f;
     m_score = 0; m_nextLife = EXTRA_LIFE_EVERY;
     m_lives = std::min(maxLives(), m_opt.lives + (m_nPlayers == 2 ? 1 : 0) + (m_mode == Mode::BossRush ? 2 : 0));
     if (m_opt.lives > maxLives()) m_lives = m_opt.lives;   // test flag --lives can go past the cap
@@ -147,28 +152,46 @@ void Game::newRun(bool demo) {
     startWave(std::max(1, m_opt.startWave));
     if (!demo && m_opt.quest > 0 && m_opt.quest < static_cast<int>(QuestKind::COUNT)) {   // test hooks
         m_rocks.clear();
-        startQuest(static_cast<QuestKind>(m_opt.quest), std::max(0, m_opt.event));
-    } else if (!demo && m_opt.event >= 0) openPlanet(m_opt.event % 7);
+        startQuest(static_cast<QuestKind>(m_opt.quest), std::max(0, m_opt.event) % planetCount());
+    } else if (!demo && m_opt.event >= 0) openPlanet(m_opt.event % planetCount());
     else if (!demo && m_opt.screen == "chart") openChart();
     if (!demo && m_opt.ad >= 0) { spawnAd({W * 0.7f, H * 0.35f}, 0, m_opt.ad); m_adT = 6.f; }
+    if (!demo && m_opt.virus >= 0) infect(m_opt.virus % virusCount());
+}
+
+// Everything that belongs to a run in progress and must not linger behind the game-over
+// screen, on the title, or into the next run.
+void Game::clearRunEntities() {
+    m_boss.reset();
+    m_ufos.clear(); m_holes.clear(); m_portals.clear(); m_loot.clear(); m_prizes.clear();
+    m_ads.clear(); m_medics.clear(); m_bursts.clear(); m_qobjs.clear(); m_quest = QuestKind::None;
+    m_blasts.clear(); m_shells.clear(); m_flames.clear(); m_bolts.clear(); m_newRocks.clear();
+    m_tractor = {};
+    m_bombWave = -1.f;
+    m_godT = m_ghostT = 0.f;
+    m_blindT = m_antiT = 0.f;      // a flare or antimatter white-out must not cover the menus
+    m_slowmo = m_hitstop = 0.f;
+    m_virusT = 0.f; m_virus = -1; m_viruses.clear();
+}
+
+void Game::skipAd() {
+    if (m_phase != Phase::Clear || m_adBreak < 0 || m_adSkipped || m_phaseT < AD_SKIP_AT) return;
+    m_adSkipped = true;
+    m_clearTime = m_phaseT + 0.3f;
+    m_runShards += 5;
+    popup(focusPos() + sf::Vector2f{0.f, -40.f}, "THANKS FOR WATCHING! +5 SHARDS", sf::Color(150, 235, 255), 12, 1.8f);
+    m_audio.play(Sfx::Kaching, 70.f);
 }
 
 void Game::toTitle() {
     if (m_state == State::Playing || m_state == State::Paused) bankShards();
+    if (m_demo && m_savedMenu) { m_nPlayers = m_menuPlayers; m_mode = m_menuMode; m_savedMenu = false; loadScores(); }
     m_shards.clear();
     m_state = State::Title;
     m_stateT = 0.f;
     m_idleT = 0.f;
     m_muts = 0;
-    m_boss.reset();
-    m_portals.clear();
-    m_loot.clear();
-    m_prizes.clear();
-    m_godT = 0.f;
-    m_ghostT = 0.f;
-    m_ads.clear(); m_medics.clear(); m_bursts.clear(); m_qobjs.clear(); m_quest = QuestKind::None;
-    m_ufos.clear();
-    m_holes.clear();
+    clearRunEntities();
     m_pickups.clear();
     m_bullets.clear();
     m_odT = 0.f;
@@ -189,6 +212,7 @@ void Game::startWave(int n) {
     if (m_perks.waveShield) m_shieldT = std::max(m_shieldT, 8.f);
     m_armor = std::max(m_armor, up(Upg::Hull) + m_perks.L(Perk::ArmorPlate));   // health-pack plating carries over
     if (hasAlly(AllyKind::Barnaby)) m_armor++;
+    m_armor = std::min(m_armor, MAX_ARMOR);
     if (hasSkill(SkillKind::BombPockets)) m_bombs = std::min(MAX_BOMBS, m_bombs + 1);
     m_ads.clear(); m_adBreak = -1; m_clearTime = 2.6f;
     if (!m_demo && m_nPlayers == 2 && n >= 5) unlock(Ach::TeamPlayer);
@@ -196,7 +220,9 @@ void Game::startWave(int n) {
     auto edgeSpot = [&]() {
         for (int tries = 0; tries < 30; tries++) {
             sf::Vector2f p{frand(0, W), frand(0, H)};
-            if (len(p - m_ships[0].pos) > 260.f && len(p - m_ships[1].pos) > 260.f) return p;
+            bool clear = true;
+            for (int q = 0; q < m_nPlayers; q++) if (m_ships[q].alive && len(p - m_ships[q].pos) <= 260.f) clear = false;
+            if (clear) return p;
         }
         return sf::Vector2f{0.f, 0.f};
     };
@@ -258,6 +284,7 @@ void Game::handleEvent(const sf::Event& ev) {
             if (((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) && m_initials.size() < 3) {
                 m_initials += static_cast<char>(c);
                 m_curLetter = static_cast<char>(c);
+                m_typedInitials = true;
                 m_audio.play(Sfx::Select);
             }
         }
@@ -405,12 +432,14 @@ void Game::onKey(sf::Keyboard::Key k) {
             break;
         case State::GameOver:
             if (m_entering) {
+                // W and S are letters here: TextEntered already typed them, so only arrows / d-pad scroll.
+                up = k == K::Up; down = k == K::Down;
                 if (up) { m_curLetter = m_curLetter >= 'Z' ? 'A' : m_curLetter + 1; m_audio.play(Sfx::Select, 40.f); }
                 if (down) { m_curLetter = m_curLetter <= 'A' ? 'Z' : m_curLetter - 1; m_audio.play(Sfx::Select, 40.f); }
                 if (k == K::Backspace && !m_initials.empty()) m_initials.pop_back();
                 if (k == K::Enter) {
-                    if (m_initials.size() < 3) { m_initials += m_curLetter; m_audio.play(Sfx::Select); }
-                    else {
+                    if (m_initials.size() < 3 && !m_typedInitials) { m_initials += m_curLetter; m_audio.play(Sfx::Select); }
+                    else if (!m_initials.empty()) {   // typed on a keyboard: Enter submits what's there
                         m_scores.insert(m_scores.begin() + m_newRank, HighScore{m_initials, m_score, m_wave});
                         if (m_scores.size() > 10) m_scores.resize(10);
                         saveScores();
@@ -500,7 +529,7 @@ void Game::updatePlaying(float dt) {
     float wdt = dt * (m_warpT > 0.f ? 0.3f : 1.f);
 
     Input ins[2];
-    for (int p = 0; p < m_nPlayers; p++) ins[p] = m_demo || m_opt.bot ? botInput(p) : readInput(p);
+    for (int p = 0; p < m_nPlayers; p++) { ins[p] = m_demo || m_opt.bot ? botInput(p) : readInput(p); applyVirusInput(ins[p], p); }
     for (auto& e : m_edges) e = Edges{};
 
     // ---- wave phases
@@ -515,7 +544,9 @@ void Game::updatePlaying(float dt) {
         m_phase = Phase::Active;
     }
     if (m_phase == Phase::Active && !m_boss) {
-        bool rocksLeft = (!m_rocks.empty() || !m_newRocks.empty() || m_meteorT > 0.f) && m_mode != Mode::BossRush;
+        bool beamBusy = false;   // a rock swinging in the tractor beam still counts: it splits when it lands
+        for (const auto& tr : m_tractor) beamBusy |= tr.active;
+        bool rocksLeft = (!m_rocks.empty() || !m_newRocks.empty() || m_meteorT > 0.f || beamBusy) && m_mode != Mode::BossRush;
         if (!rocksLeft && anyAlive()) {
             m_phase = Phase::Clear;
             m_phaseT = 0.f;
@@ -534,6 +565,7 @@ void Game::updatePlaying(float dt) {
             }
             addScore(bonus, focusPos(), false);
             m_audio.play(Sfx::WaveClear);
+            trashTalk(Talk::WaveClear);
             m_adBreak = -1;
             m_clearTime = 2.6f;
             m_adSkipped = false;
@@ -541,16 +573,16 @@ void Game::updatePlaying(float dt) {
                 m_adBreak = irand(0, adKinds() - 1);
                 m_clearTime = 7.7f;   // 2.2 s of WAVE CLEAR, then the ad, which you can skip after 3 s
                 m_lastAdBreak = m_wave;
+                m_adFireArmed = false;
             }
             m_bullets.erase(std::remove_if(m_bullets.begin(), m_bullets.end(), [](const Bullet& b) { return b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk; }), m_bullets.end());
         }
     }
-    if (m_phase == Phase::Clear && m_adBreak >= 0 && !m_adSkipped && m_phaseT > 5.2f && (ins[0].fire || (m_nPlayers == 2 && ins[1].fire))) {
-        m_adSkipped = true;
-        m_clearTime = m_phaseT + 0.3f;
-        m_runShards += 5;
-        popup(focusPos() + sf::Vector2f{0.f, -40.f}, "THANKS FOR WATCHING! +5 SHARDS", sf::Color(150, 235, 255), 12, 1.8f);
-        m_audio.play(Sfx::Kaching, 70.f);
+    if (m_phase == Phase::Clear && m_adBreak >= 0 && !m_adSkipped) {
+        // Skipping needs a fresh press: holding fire through the wave clear doesn't skip by itself.
+        bool firing = ins[0].fire || (m_nPlayers == 2 && ins[1].fire);
+        if (!firing) m_adFireArmed = true;
+        else if (m_adFireArmed) skipAd();
     }
     if (m_phase == Phase::Clear && m_phaseT > m_clearTime) { if (!maybeOpenChart()) startWave(m_wave + 1); }
 
@@ -616,20 +648,14 @@ void Game::updatePlaying(float dt) {
             m_state = State::GameOver;
             m_stateT = 0.f;
             bankShards();
-            m_boss.reset();
-            m_ufos.clear();
-            m_holes.clear();
-            m_portals.clear();
-            m_loot.clear();
-            m_prizes.clear();
-            m_godT = 0.f;
-            m_ghostT = 0.f;
+            clearRunEntities();
             std::erase_if(m_bullets, [](const Bullet& b) { return b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk; });
             m_audio.setLoop(Sfx::Laser, false);
             m_audio.setLoop(Sfx::Ufo, false);
             m_audio.music(Track::Main, 30.f);
             m_audio.setMusicPitch(1.f);
             m_initials.clear();
+            m_typedInitials = false;
             m_curLetter = 'A';
             if (!m_demo && m_mode == Mode::Daily && m_score >= 10000) unlock(Ach::DailyGrind);
             m_entering = !m_demo && qualifies(m_score);
@@ -822,7 +848,8 @@ void Game::updateShip(int p, float dt, const Input& inRaw) {
     float targetR = SHIP_RADIUS * (m_megaT > 0.f ? 3.f : 1.f);
     s.r += (targetR - s.r) * std::min(1.f, dt * 6.f);
 
-    const float rot = ROT_SPEED * m_set.steer / 100.f;
+    const float lag = infected(VirusKind::Lag, p) ? 0.45f : 1.f;   // LAG.DLL virus
+    const float rot = ROT_SPEED * m_set.steer / 100.f * (lag < 1.f ? 0.6f : 1.f);
     if (in.aim) {   // mouse crosshair: turn toward it, quickly but not instantly
         float diff = angleDiff(s.angle, in.aimAngle);
         s.angle += std::clamp(diff, -rot * 1.6f * dt, rot * 1.6f * dt);
@@ -831,7 +858,7 @@ void Game::updateShip(int p, float dt, const Input& inRaw) {
     if (in.right) s.angle += rot * dt;
     s.thrusting = in.thrust;
     if (in.thrust) {
-        s.vel += dir(s.angle) * THRUST * (1.f + 0.12f * up(Upg::Thrusters)) * m_perks.thrust * dt;
+        s.vel += dir(s.angle) * THRUST * (1.f + 0.12f * up(Upg::Thrusters)) * m_perks.thrust * lag * dt;
         sf::Vector2f back = s.pos - dir(s.angle) * s.r * 0.95f + dir(s.angle + 90.f) * s.r * (chance(0.5f) ? 0.26f : -0.26f);
         for (int i = 0; i < 2; i++) {
             sf::Color c = m_odT > 0.f ? hsv(m_time * 600 + i * 40, 1, 1) : (chance(0.5f) ? skinFlame(m_time + i, p == 0 ? m_save.skin : m_save.skin2) : sf::Color(255, 90, 30));
@@ -840,11 +867,12 @@ void Game::updateShip(int p, float dt, const Input& inRaw) {
     }
     s.vel *= std::pow(DRAG, dt);
     float sp = len(s.vel);
-    float maxSp = MAX_SPEED * (1.f + 0.12f * up(Upg::Thrusters)) * m_perks.thrust;
+    float maxSp = MAX_SPEED * (1.f + 0.12f * up(Upg::Thrusters)) * m_perks.thrust * (lag < 1.f ? 0.6f : 1.f);
     if (s.dashT <= 0.f && sp > maxSp) s.vel *= maxSp / sp;
 
     if (in.dash && s.dashCd <= 0.f) {
         s.vel = dir(s.angle) * DASH_SPEED;
+        defragVirus(p);
         bool comet = hasEvo(Evo::CometDrive) && p != GHOST;
         if (int sd = m_perks.L(Perk::ShockDash); sd > 0 && p != GHOST) {   // SHOCK DASH: a pulse that cracks nearby rocks
             float R = 90.f + 30.f * sd;
@@ -904,7 +932,7 @@ void Game::updateShip(int p, float dt, const Input& inRaw) {
             sf::Vector2f a = s.pos + dir(s.angle) * s.r * 1.35f, d = dir(s.angle);
             float length = 1500.f;
             s.laserEnd = a + d * length;
-            float dps = 16.f;
+            float dps = 16.f * (p == GHOST ? ghostPower() : m_perks.dmg * (m_godT > 0.f ? 2.f : 1.f));
             for (auto& r : m_rocks)
                 if (!r.dead && segDist(r.pos, a, s.laserEnd) < r.r) {
                     damageRock(r, dps * dt, a);
@@ -914,7 +942,8 @@ void Game::updateShip(int p, float dt, const Input& inRaw) {
             if (m_boss) {
                 Boss& b = *m_boss;
                 if (b.kind == BossKind::RockWorm) {
-                    for (auto& sg : b.segs) if (segDist(sg.pos, a, s.laserEnd) < sg.r) { sg.hp -= dps * 0.3f * dt; sg.flash = 0.05f; }
+                    if (b.enter >= 1.f)
+                        for (auto& sg : b.segs) if (segDist(sg.pos, a, s.laserEnd) < sg.r) { sg.hp -= dps * 0.3f * dt; sg.flash = 0.05f; }
                     if (segDist(b.pos, a, s.laserEnd) < b.r) damageBoss(dps * 0.6f * dt, b.pos);
                 } else if (segDist(b.pos, a, s.laserEnd) < b.r) damageBoss(dps * 0.6f * dt, b.pos);
             }
@@ -955,6 +984,13 @@ void Game::spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::
 
 void Game::fire(int p) {
     Ship& s = m_ships[p];
+    if (p != GHOST) m_lastShotT = m_time;
+    if (infected(VirusKind::Jammed, p) && chance(0.3f)) {   // JAMMED.SYS: click... nothing
+        s.fireCd = 0.3f;
+        popup(s.pos + dir(s.angle) * 30.f, "*CLICK*", sf::Color(200, 200, 210), 9, 0.5f);
+        m_audio.play(Sfx::Hit, 40.f, 2.2f);
+        return;
+    }
     sf::Vector2f nose = s.pos + dir(s.angle) * s.r * 1.35f;
     sf::Vector2f inherit = s.vel * 0.5f;
     auto photon = [&](float ang, sf::Color c, float speed = 1.f, float r = 3.f) {
@@ -1023,6 +1059,7 @@ void Game::fire(int p) {
         default: break;
     }
     s.fireCd *= m_firingGhost ? (m_mode == Mode::BossRush ? 2.f : 1.f) : m_perks.fireRate * (m_godT > 0.f ? 0.6f : 1.f);
+    if (infected(VirusKind::Jammed, p)) s.fireCd *= 1.8f;
     if (!m_firingGhost && (m_perks.L(Perk::RearGunner) || m_perks.L(Perk::SideCannons)) && s.extraGunT <= 0.f) {
         s.extraGunT = 0.18f;   // the extra guns keep their own pace, so rapid weapons don't turn them into a hose
         sf::Vector2f mid = s.pos;
@@ -1033,13 +1070,14 @@ void Game::fire(int p) {
     if (chaos) {
         s.fireCd = std::min(s.fireCd, 0.09f);
         if (chance(0.25f))
-            for (int i = 0; i < irand(3, 9); i++) photon(s.angle + frand(-40, 40), hsv(frand(0, 360), 1, 1), frand(0.6f, 1.4f), frand(2, 6));
+            for (int i = 0, n = irand(3, 9); i < n; i++) photon(s.angle + frand(-40, 40), hsv(frand(0, 360), 1, 1), frand(0.6f, 1.4f), frand(2, 6));
     }
 }
 
 void Game::killShip(int p) {
-    if (m_ships[p].alive) comicBurst(m_ships[p].pos, 30.f, true, "OOF!");
     Ship& s = m_ships[p];
+    // Hazards call this every frame they overlap the ship, so nothing visible may happen
+    // before the vulnerability check (it used to spam "OOF!" bursts during invulnerability).
     if (!shipVulnerable(p)) return;
     if (m_shieldT > 0.f) {
         m_shieldT = 0.f;
@@ -1071,14 +1109,18 @@ void Game::killShip(int p) {
         sparks(s.pos, 40, sf::Color(255, 200, 120), 380);
         m_parts.push_back({s.pos, {0, 0}, 0.4f, 0.4f, 120.f, 1, 0, 0, sf::Color(255, 200, 120), PType::Ring});
         popup(s.pos, "ARMOR HIT", sf::Color(255, 200, 120), 14);
+        comicBurst(s.pos, 24.f, false, "CLANK!");
         m_audio.play(Sfx::Hit, 90.f, 0.6f);
         shake(0.4f);
+        trashTalk(Talk::PlayerHit);
         return;
     }
+    comicBurst(s.pos, 30.f, true, "OOF!");
     s.alive = false;
     s.explodeR = s.r;
     s.respawnT = 2.0f;
     m_lives--;
+    trashTalk(Talk::PlayerDied);
     m_tookDamage = true;
     m_combo = 0; m_comboT = 0.f;
     m_stats.untouchable = 0;
@@ -1111,6 +1153,7 @@ void Game::respawnShip(int p) {
 
 void Game::useBomb(int p) {
     m_bombs--;
+    if (m_boss) trashTalk(Talk::Bomb);
     m_bombWave = 0.f;
     m_bombPos = m_ships[p].pos;
     m_flash = 0.7f; m_flashCol = sf::Color::White;
@@ -1197,7 +1240,7 @@ void Game::killRock(Rock& rk, sf::Vector2f from, bool quiet) {
     rk.dead = true;
     m_kills++;
     if (!m_demo) {
-        m_save.lifetimeKills++;
+        if (m_save.lifetimeKills < SAVE_COUNTER_MAX) m_save.lifetimeKills++;
         if (m_save.lifetimeKills >= 1) unlock(Ach::FirstContact);
         if (m_save.lifetimeKills >= 1000) unlock(Ach::RockBottom);
         auto& kt = m_stats.killTimes;
@@ -1336,6 +1379,7 @@ void Game::collect(Pickup& p) {
         case PickKind::Charge: m_meter = 1.f; break;
         case PickKind::Health:
             m_audio.play(Sfx::Heal, 80.f);
+            cureVirus("ANTIVIRUS! INFECTION CURED");
             if (m_armor < 3 + up(Upg::Hull)) { m_armor++; popup(p.pos + sf::Vector2f{0, -40}, "+1 HULL PLATING", info.col, 12, 1.4f); }
             else if (m_lives < maxLives()) gainLife(p.pos);
             else { m_shieldT = std::max(m_shieldT, 8.f); popup(p.pos + sf::Vector2f{0, -40}, "ALL PATCHED UP: SHIELD", info.col, 12, 1.4f); }
@@ -1573,12 +1617,15 @@ void Game::spawnBoss(int cycle) {
     int level = cycle / BOSS_KINDS;
     float hpMul = 1.f + level * 0.6f;
     bool grudge = false;
-    if (m_grudge >= 0 && !m_bossOrder.empty()) {   // the one that ran away is back
-        m_bossOrder.insert(m_bossOrder.begin() + (cycle % static_cast<int>(m_bossOrder.size())), m_grudge);
-        m_grudge = -1;
+    if (m_grudge >= 0 && m_grudge < BOSS_KINDS) {   // the one that ran away is back; the boss due now comes next time
+        b.kind = static_cast<BossKind>(m_grudge);
+        if (!m_bossOrder.empty()) {
+            int idx = cycle % static_cast<int>(m_bossOrder.size());
+            m_bossOrder.insert(m_bossOrder.begin() + idx, m_grudge);
+        }
         grudge = true;
-    }
-    b.kind = !m_bossOrder.empty() ? static_cast<BossKind>(m_bossOrder[cycle % m_bossOrder.size()]) : BossKind::MotherRock;
+    } else b.kind = !m_bossOrder.empty() ? static_cast<BossKind>(m_bossOrder[cycle % m_bossOrder.size()]) : BossKind::MotherRock;
+    m_grudge = -1;
     b.enter = 0.f;
     switch (b.kind) {
         case BossKind::MotherRock:
@@ -1706,7 +1753,7 @@ void Game::updateBoss(float dt) {
             shake(0.2f);
         }
         if (b.dieT > 2.6f) {
-            long pts = 5000L * (m_wave / 5);
+            long pts = 5000L * (m_mode == Mode::BossRush ? m_wave : std::max(1, m_wave / 5));
             explosion(b.pos, 200.f, sf::Color(255, 200, 120));
             for (int i = 0; i < 5; i++)
                 m_parts.push_back({b.pos, {0, 0}, 0.6f + i * 0.2f, 0.6f + i * 0.2f, 200.f + i * 160.f, 1, 0, 0, hsv(i * 60.f, 1, 1), PType::Ring});
@@ -1969,13 +2016,14 @@ void Game::updateWorld(float dt, float wdt) {
     }
 
     // ---- delayed blasts (chain reactions)
-    for (size_t i = 0; i < m_blasts.size(); i++) {
-        m_blasts[i].delay -= dt;
-        if (m_blasts[i].delay <= 0.f) {
-            Blast b = m_blasts[i];
-            m_blasts.erase(m_blasts.begin() + static_cast<long>(i));
-            i--;
-            blast(b.pos, b.radius, b.hurtsShip, b.big);
+    // Ready blasts are moved out in one pass (erasing each from the middle was O(n^2) in big
+    // chain reactions); blasts they set off wait for the next frame.
+    if (!m_blasts.empty()) {
+        m_readyBlasts.clear();
+        for (auto& b : m_blasts) if ((b.delay -= dt) <= 0.f) m_readyBlasts.push_back(b);
+        if (!m_readyBlasts.empty()) {
+            std::erase_if(m_blasts, [](const Blast& b) { return b.delay <= 0.f; });
+            for (const Blast& b : m_readyBlasts) blast(b.pos, b.radius, b.hurtsShip, b.big);
         }
     }
 
@@ -2302,7 +2350,7 @@ void Game::addScore(long base, sf::Vector2f at, bool comboKill) {
     if (has(Mutator::Disco)) m *= 1.5f;
     long pts = static_cast<long>(base * m);
     m_score += pts;
-    if (!m_demo) m_save.xp += comboKill ? base * 2 : base / 4;   // pilot XP: kills at base value (no combo multiplier), bonuses count a little
+    if (!m_demo) m_save.xp = std::min(SAVE_COUNTER_MAX, m_save.xp + (comboKill ? base * 2 : base / 4));   // pilot XP: kills at base value (no combo multiplier), bonuses count a little
     sf::Color c = mult >= 8 ? hsv(m_time * 400, 0.8f, 1) : mult >= 4 ? sf::Color(255, 160, 40) : mult >= 2 ? sf::Color(255, 240, 120) : sf::Color(220, 220, 220);
     popup(at, "+" + std::to_string(pts), c, pts >= 1000 ? 20 : pts >= 100 ? 14 : 10, 0.8f);
 
@@ -2360,7 +2408,10 @@ void Game::sparks(sf::Vector2f pos, int n, sf::Color col, float speed, float lif
 
 void Game::updateParticles(float dt) {
     const size_t cap = m_set.lowFx ? 2500 : 9000;
-    if (m_parts.size() > cap) m_parts.erase(m_parts.begin(), m_parts.begin() + static_cast<long>(m_parts.size() - cap));
+    // Over the cap, the oldest particles simply expire this frame and go in the same erase_if
+    // pass below (erasing from the front shifted ~9000 particles every frame).
+    if (m_parts.size() > cap)
+        for (size_t i = 0, n = m_parts.size() - cap; i < n; i++) m_parts[i].life = -1.f;
     for (auto& p : m_parts) {
         p.pos += p.vel * dt;
         p.vel *= std::pow(p.drag, dt);
@@ -2374,17 +2425,31 @@ void Game::updateParticles(float dt) {
 
 void Game::loadScores() {
     m_scores.clear();
-    std::ifstream f(scoreFile());
-    HighScore h;
-    while (f >> h.name >> h.score >> h.wave) m_scores.push_back(h);
+    m_scoreFileName = scoreFile();   // remembered, so a Daily run past midnight saves to the day it started
+    std::string data;
+    readSmallFile(m_scoreFileName, data, 16 * 1024);
+    std::istringstream f(data);
+    std::string line;
+    while (std::getline(f, line) && m_scores.size() < 50) {   // one bad line no longer drops the rest
+        std::istringstream in(line);
+        HighScore h;
+        if (!(in >> h.name >> h.score >> h.wave)) continue;
+        std::string clean;
+        for (char c : h.name) if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) clean += c;
+        if (clean.empty()) continue;
+        h.name = clean.substr(0, 3);
+        if (h.score < 0 || h.score > SAVE_COUNTER_MAX || h.wave < 0 || h.wave > 9999) continue;
+        m_scores.push_back(h);
+    }
     std::sort(m_scores.begin(), m_scores.end(), [](auto& a, auto& b) { return a.score > b.score; });
+    if (m_scores.size() > 10) m_scores.resize(10);
     if (m_scores.empty() && m_mode == Mode::Arcade)   // seed the table so there's something to beat
         m_scores = {{"NIC", 50000, 12}, {"CS2", 25000, 8}, {"UFO", 12000, 5}, {"ROK", 6000, 4}, {"PEW", 2500, 2}};
 }
-
 void Game::saveScores() {
-    std::ofstream f(scoreFile());
+    std::ostringstream f;
     for (auto& h : m_scores) f << h.name << ' ' << h.score << ' ' << h.wave << '\n';
+    writeFileAtomic(m_scoreFileName.empty() ? scoreFile() : m_scoreFileName, f.str());
 }
 
 bool Game::qualifies(long score) const {
@@ -2404,14 +2469,22 @@ void Game::spawnShards(sf::Vector2f pos, int count, int value) {
     }
 }
 
+// Costs come out of this run's shards first, then the bank: neither can go negative.
+void Game::spendShards(long n) {
+    long fromRun = std::clamp(n, 0L, std::max(0L, m_runShards));
+    m_runShards -= fromRun;
+    m_save.shards = std::max(0L, m_save.shards - (n - fromRun));
+}
+
 void Game::bankShards() {
     if (m_demo || m_banked) return;
     m_banked = true;
     m_runShards += 5L * std::max(0, m_wave - 1);   // wave bonus
     for (auto& sh : m_shards) m_runShards += sh.value;   // anything still floating gets swept up
     m_shards.clear();
-    m_save.shards += m_runShards;
-    m_save.lifetimeShards += m_runShards;
+    m_runShards = std::max(0L, m_runShards);
+    m_save.shards = std::min(SAVE_COUNTER_MAX, m_save.shards + std::min(m_runShards, SAVE_COUNTER_MAX));
+    m_save.lifetimeShards = std::min(SAVE_COUNTER_MAX, m_save.lifetimeShards + std::min(m_runShards, SAVE_COUNTER_MAX));
     if (m_save.lifetimeShards >= 5000) unlock(Ach::Hoarder);
     writeSave();
 }

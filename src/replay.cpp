@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <ctime>
 #include <fstream>
+#include <filesystem>
 #include "game.h"
 #include "util.h"
 
@@ -41,6 +42,7 @@ public:
     }
     bool ok() const { return m_out.good(); }
     void frame(const std::vector<uint8_t>& px, int delayCs) {
+        if (px.size() != static_cast<size_t>(m_w) * static_cast<size_t>(m_h)) return;   // malformed frame: skip it
         byte(0x21); byte(0xF9); byte(4); byte(0); u16(delayCs); byte(0); byte(0);   // graphic control
         byte(0x2C); u16(0); u16(0); u16(m_w); u16(m_h); byte(0);                       // image descriptor
         byte(8);                                                                       // LZW min code size
@@ -52,9 +54,17 @@ public:
 private:
     void byte(int b) { m_out.put(static_cast<char>(b)); }
     void u16(int v) { byte(v & 0xFF); byte((v >> 8) & 0xFF); }
+    // The 2 MB code table is allocated once per GIF and only the entries a frame used are
+    // reset afterwards (it used to be allocated and filled for every one of ~180 frames).
+    void resetDict() {
+        for (int32_t i : m_used) m_dict[i] = -1;
+        m_used.clear();
+    }
     void lzw(const std::vector<uint8_t>& px) {
         const int CLEAR = 256, END = 257;
-        std::vector<int16_t> dict(4096 * 256, -1);
+        if (m_dict.empty()) m_dict.assign(4096 * 256, -1);
+        resetDict();
+        std::vector<int16_t>& dict = m_dict;
         int next = 258, size = 9;
         std::vector<uint8_t> block;
         uint32_t acc = 0;
@@ -78,11 +88,12 @@ private:
             emit(cur);
             if (next < 4096) {
                 dict[cur * 256 + k] = static_cast<int16_t>(next);
+                m_used.push_back(cur * 256 + k);
                 if (next == (1 << size) && size < 12) size++;
                 next++;
             } else {   // table full: start over
                 emit(CLEAR);
-                std::fill(dict.begin(), dict.end(), -1);
+                resetDict();
                 next = 258;
                 size = 9;
             }
@@ -95,6 +106,8 @@ private:
     }
     std::ofstream m_out;
     int m_w, m_h;
+    std::vector<int16_t> m_dict;
+    std::vector<int32_t> m_used;
 };
 }  // namespace
 
@@ -137,8 +150,14 @@ void Game::saveReplayGif() {
 #else
     localtime_r(&t, &tm);
 #endif
-    char name[64];
-    std::strftime(name, sizeof name, "shatterbelt_replay_%Y%m%d_%H%M%S.gif", &tm);
+    char stamp[48];
+    std::strftime(stamp, sizeof stamp, "%Y%m%d_%H%M%S", &tm);
+    std::string name = std::string("shatterbelt_replay_") + stamp + ".gif";
+    for (int n = 2; n < 100; n++) {   // two saves in the same second don't overwrite each other
+        std::error_code ec;
+        if (!std::filesystem::exists(name, ec)) break;
+        name = std::string("shatterbelt_replay_") + stamp + "_" + std::to_string(n) + ".gif";
+    }
     GifWriter gif(name, REPLAY_W, REPLAY_H);
     for (const auto& f : m_replay) gif.frame(f, 100 / REPLAY_FPS);
     gif.finish();
@@ -155,6 +174,7 @@ void Game::replayKey(sf::Keyboard::Key k) {
 
 void Game::drawReplay() {
     size_t n = m_replay.size();
+    if (n == 0) { m_state = State::GameOver; return; }
     size_t idx = static_cast<size_t>(m_stateT * REPLAY_FPS) % n;
     if (!m_replayTex.resize({REPLAY_W, REPLAY_H})) return;
     std::vector<uint8_t> rgba(REPLAY_W * REPLAY_H * 4);

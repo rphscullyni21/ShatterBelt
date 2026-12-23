@@ -126,13 +126,15 @@ void Game::drawAntimatter(sf::RenderTarget& rt) {
 }
 
 void Game::text(const std::string& s, sf::Vector2f pos, unsigned size, sf::Color col, float align, float outline) {
-    sf::Text t(m_font, s, size);
-    t.setLineSpacing(1.6f);   // the pixel font packs lines too tightly by default
+    // One sf::Text is reused for every label (a fresh one per call allocated its vertex
+    // buffers dozens of times a frame).
+    if (!m_textObj) { m_textObj.emplace(m_font, "", size); m_textObj->setLineSpacing(1.6f); }   // the pixel font packs lines too tightly by default
+    sf::Text& t = *m_textObj;
+    t.setString(s);
+    t.setCharacterSize(size);
     t.setFillColor(col);
-    if (outline > 0.f) {
-        t.setOutlineThickness(outline);
-        t.setOutlineColor(sf::Color(0, 0, 0, col.a));
-    }
+    t.setOutlineThickness(outline > 0.f ? outline : 0.f);
+    t.setOutlineColor(sf::Color(0, 0, 0, col.a));
     sf::FloatRect b = t.getLocalBounds();
     t.setOrigin({std::round(b.position.x + b.size.x * align), std::round(b.position.y + b.size.y * 0.5f)});
     t.setPosition({std::round(pos.x), std::round(pos.y)});
@@ -335,7 +337,7 @@ void Game::render() {
         bool live = m_state == State::Playing || m_state == State::Paused || m_state == State::LevelUp || m_state == State::Chart
                     || m_state == State::Event || settingsOverPause();
         drawGoogly();
-        if (live) { drawQuestWorld(); drawAlliesWorld(); drawMedics(); drawAds(); drawBursts(); }
+        if (live) { drawQuestWorld(); drawAlliesWorld(); drawMedics(); drawVirusesWorld(); drawAds(); drawBursts(); }
     }
     m_scene.setView(m_scene.getDefaultView());
 
@@ -429,7 +431,7 @@ void Game::render() {
 // ======================================================================= world
 
 void Game::drawWorld() {
-    bool playing = m_state == State::Playing || m_state == State::Paused || m_state == State::LevelUp || settingsOverPause();
+    bool playing = m_state == State::Playing || m_state == State::Paused || m_state == State::LevelUp || m_state == State::Chart || m_state == State::Event || settingsOverPause();
     bool disco = has(Mutator::Disco) && playing;
     sf::Vector2f camVel = m_ships[0].vel;
 
@@ -1046,6 +1048,8 @@ void Game::drawHud() {
     }
     drawAlliesHud();
     drawQuestHud();
+    drawVirusHud();
+    drawTalk();
     drawHotbar();
     drawAdBreak();
     if (m_phase == Phase::BossIntro && m_boss && m_phaseT < BOSS_INTRO_TIME) drawBossCutscene();

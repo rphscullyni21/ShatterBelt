@@ -47,5 +47,7 @@ constexpr float BLIND_TIME = 4.2f;     // Solaris's solar flare: white-out lengt
 constexpr float STUN_TIME = 2.8f;      // ...and how long it locks your controls          // Nick's cap: extra lives past this turn into a shield (co-op gets 4)
 constexpr int START_BOMBS = 1;
 constexpr int MAX_BOMBS = 3;
+constexpr float AD_SKIP_AT = 4.2f;   // seconds into the wave clear when an ad break can be skipped
+constexpr int MAX_ARMOR = 6;   // hull plating cap (allies and planet stew stack up otherwise)
 constexpr float OVERDRIVE_TIME = 8.f;
 constexpr float WEAPON_TIME = 15.f;

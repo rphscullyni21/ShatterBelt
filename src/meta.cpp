@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <bit>
 #include <ctime>
+#include <cstdint>
+#include <filesystem>
 #include <fstream>
 #include <random>
 #include <sstream>
@@ -249,7 +251,9 @@ void Game::activateHit(int id, bool click) {
         if (click) onKey(K::Enter);
     } else if (id >= 990 && id < 993) {   // comic panel choices
         hover(m_evSel, id - 990);
-        if (click) pickChoice(id - 990);
+        if (click && m_evT >= 0.35f) pickChoice(id - 990);   // same guard as the keys: no accidental buys
+    } else if (id == 970) {
+        if (click) skipAd();
     } else if (id == 995) {
         if (click) closeEvent();
     } else if (id >= 960 && id < 963) {   // scoreboard mode tabs
@@ -459,7 +463,7 @@ void Game::buyPerk(int card) {
         case Perk::WaveShield: m_perks.waveShield = true; m_shieldT = std::max(m_shieldT, 8.f); break;
         case Perk::ExtraLife: gainLife(focusPos()); break;
         case Perk::Salvage: m_runShards += 30; break;
-        case Perk::ArmorPlate: m_armor++; break;
+        case Perk::ArmorPlate: m_armor = std::min(MAX_ARMOR, m_armor + 1); break;
         case Perk::Wormhole: m_save.wormhole = 1; break;
         case Perk::Wormhole2: m_save.wormhole = 2; break;
         default: break;
@@ -629,11 +633,11 @@ void Game::drawScoreboard() {
 
 namespace {
 enum Row { R_DISPLAY, R_RES, R_CRT, R_BLOOM, R_PARTICLES, R_FPS, R_MUSIC, R_SFX, R_BUTTONMAP, R_STEER, R_DEADZONE,
-           R_MOUSEAIM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_WINGMAN, R_REPLAY, R_CALM, R_BACK };
+           R_MOUSEAIM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_WINGMAN, R_REPLAY, R_CALM, R_TALK, R_BACK };
 const char* ROW_NAMES[] = {"DISPLAY", "WINDOW SIZE", "CRT FILTER", "BLOOM GLOW", "PARTICLES", "SHOW FPS", "MUSIC VOLUME",
                            "SOUND VOLUME", "BUTTON MAP", "STEERING SPEED", "STICK DEADZONE", "MOUSE CROSSHAIR",
                            "COLOR BLIND FILTER", "SCREEN SHAKE", "SCREEN FLASHES", "COLOR FRINGING", "MOTION BLUR",
-                           "HOW TO PLAY", "POWER-UPS", "THE STORY", "EVOLUTIONS", "GHOST WINGMAN", "INSTANT REPLAY", "REDUCED FLASH MODE", "BACK"};
+                           "HOW TO PLAY", "POWER-UPS", "THE STORY", "EVOLUTIONS", "GHOST WINGMAN", "INSTANT REPLAY", "REDUCED FLASH MODE", "TRASH TALK", "BACK"};
 const char* ROW_TIPS[] = {"F11 ALSO TOGGLES FULLSCREEN", "ONLY USED IN WINDOWED MODE", "SCANLINES AND A CURVED-SCREEN GLOW. F2 TOGGLES",
                           "GLOW AROUND BRIGHT THINGS. TURN OFF IF THE GAME STUTTERS", "LOW = FEWER PARTICLES, FASTER ON OLD PCS",
                           "FRAMES PER SECOND IN THE CORNER", "", "", "CHANGE WHICH KEY OR CONTROLLER BUTTON DOES WHAT",
@@ -645,9 +649,11 @@ const char* ROW_TIPS[] = {"F11 ALSO TOGGLES FULLSCREEN", "ONLY USED IN WINDOWED 
                           "CONTROLS AND HOW THE GAME WORKS", "WHAT EVERY HEXAGON DOES", "HOW THE BELT CAME TO BE, AND THE MYTH OF THE SECOND BOMB", "WHICH PERK PAIRS FUSE INTO EVOLVED WEAPONS",
                           "LOOT BOXES CAN CONTAIN A CPU SHIP THAT FIGHTS NEXT TO YOU FOR 30 SECONDS",
                           "KEEPS THE LAST 12 SECONDS SO YOU CAN WATCH AND SAVE THEM AS A GIF AFTER A RUN",
-                          "FAR FEWER AND SOFTER LIGHTS, CALMER COLORS, NO STROBES. NOT A MEDICAL GUARANTEE", ""};
+                          "FAR FEWER AND SOFTER LIGHTS, CALMER COLORS, NO STROBES. NOT A MEDICAL GUARANTEE",
+                          "HOW RUDE BOSSES, ALLIES AND DEBBIE ARE. FILTHY SWEARS, CLEAN BLEEPS THEM, OFF SHUTS THEM UP", ""};
 const char* TAB_NAMES[] = {"VIDEO", "AUDIO", "CONTROLS", "GAMEPLAY", "ACCESS.", "GUIDE"};
 constexpr int TAB_COUNT = 6;
+static_assert(std::size(ROW_NAMES) == R_BACK + 1 && std::size(ROW_TIPS) == R_BACK + 1, "every settings row needs a name and a tip");
 }  // namespace
 
 std::vector<int> Game::settingRows() const {
@@ -655,7 +661,7 @@ std::vector<int> Game::settingRows() const {
         case 0: return {R_DISPLAY, R_RES, R_CRT, R_BLOOM, R_PARTICLES, R_FPS, R_BACK};
         case 1: return {R_MUSIC, R_SFX, R_BACK};
         case 2: return {R_BUTTONMAP, R_STEER, R_DEADZONE, R_MOUSEAIM, R_BACK};
-        case 3: return {R_WINGMAN, R_REPLAY, R_BACK};
+        case 3: return {R_TALK, R_WINGMAN, R_REPLAY, R_BACK};
         case 4: return {R_CALM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_BACK};
         default: return {R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_BACK};
     }
@@ -691,6 +697,7 @@ std::string Game::settingValue(int row) const {
         case R_BLUR: return onoff(m_set.motionBlur);
         case R_WINGMAN: return onoff(m_set.wingman);
         case R_REPLAY: return onoff(m_set.replay);
+        case R_TALK: return m_set.talk == 0 ? "FILTHY" : m_set.talk == 1 ? "CLEAN #@$%!" : "OFF";
         case R_BUTTONMAP: case R_HOWTO: case R_POWERUPS: case R_STORY: case R_EVOS: return "OPEN >";
         default: return "";
     }
@@ -746,6 +753,7 @@ void Game::settingsKey(sf::Keyboard::Key k) {
         case R_BLUR: m_set.motionBlur = !m_set.motionBlur; break;
         case R_WINGMAN: m_set.wingman = !m_set.wingman; break;
         case R_REPLAY: m_set.replay = !m_set.replay; break;
+        case R_TALK: step(m_set.talk, 0, 2, 1); break;
         case R_BUTTONMAP:
             if (!ok && !right) return;
             m_state = State::Controls; m_ctlSel = 0; m_ctlCol = m_padLast ? 1 : 0; m_capture = -1;
@@ -978,7 +986,9 @@ void Game::applySettings(bool window) {
 void Game::loadSettings() {
     m_set = Settings{};
     defaultBindings();
-    std::ifstream f(SETTINGS_FILE);
+    std::string data;
+    readSmallFile(SETTINGS_FILE, data, 64 * 1024);
+    std::istringstream f(data);
     std::string line;
     while (std::getline(f, line)) {
         std::istringstream in(line);
@@ -1006,19 +1016,66 @@ void Game::loadSettings() {
         else if (key == "calm") m_set.calm = v != 0;
         else if (key == "bind") {   // bind <action> <key> <pad>
             int k = -1, p = -1;
-            if (v >= 0 && v < ACT_COUNT && (in >> k >> p)) { m_set.keys[v] = k; m_set.pads[v] = std::clamp(p, -1, PAD_IN_COUNT - 1); }
+            if (v >= 0 && v < ACT_COUNT && (in >> k >> p)) {
+                m_set.keys[v] = (k >= 0 && k < static_cast<int>(sf::Keyboard::KeyCount)) ? k : -1;
+                m_set.pads[v] = std::clamp(p, -1, PAD_IN_COUNT - 1);
+            }
         }
+        else if (key == "talk") m_set.talk = std::clamp(v, 0, 2);
     }
+    // A hand-edited file must never leave the ship unable to fly or shoot.
+    auto unbound = [&](Act a) { int i = static_cast<int>(a); return m_set.keys[i] < 0 && m_set.pads[i] < 0; };
+    if (unbound(Act::Thrust) || unbound(Act::Fire) || unbound(Act::Left) || unbound(Act::Right)) defaultBindings();
 }
 
 void Game::saveSettings() {
-    std::ofstream f(SETTINGS_FILE);
+    std::ostringstream f;
     f << "fullscreen " << m_set.fullscreen << "\nres " << m_set.res << "\nmusic " << m_set.music << "\nsfx " << m_set.sfx
       << "\ncrt " << m_set.crt << "\nbloom " << m_set.bloom << "\nshake " << m_set.shake << "\nlowfx " << m_set.lowFx
       << "\nfps " << m_set.fps << "\nsteer " << m_set.steer << "\ndeadzone " << m_set.deadzone << "\nmouseaim " << m_set.mouseAim
       << "\ncolorfilter " << m_set.colorFilter << "\nflashes " << m_set.flashes << "\naberration " << m_set.aberration
-      << "\nmotionblur " << m_set.motionBlur << "\nwingman " << m_set.wingman << "\nreplay " << m_set.replay << "\ncalm " << m_set.calm << '\n';
+      << "\nmotionblur " << m_set.motionBlur << "\nwingman " << m_set.wingman << "\nreplay " << m_set.replay << "\ncalm " << m_set.calm << "\ntalk " << m_set.talk << '\n';
     for (int i = 0; i < ACT_COUNT; i++) f << "bind " << i << ' ' << m_set.keys[i] << ' ' << m_set.pads[i] << '\n';
+    writeFileAtomic(SETTINGS_FILE, f.str());
+}
+
+// ======================================================================= safe file io
+// Save files are written to a temp file first and then swapped in, so a crash or power cut
+// mid-write can never leave a half-written save. Reads refuse anything absurdly large,
+// so a corrupted or tampered file can't eat memory.
+
+bool writeFileAtomic(const std::string& path, const std::string& data) {
+    const std::string tmp = path + ".tmp";
+    {
+        std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
+        if (!f) return false;
+        f << data;
+        f.flush();
+        if (!f.good()) { f.close(); std::error_code ec; std::filesystem::remove(tmp, ec); return false; }
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmp, path, ec);
+    if (ec) {   // some platforms won't rename over an existing file
+        std::error_code e2;
+        std::filesystem::remove(path, e2);
+        std::filesystem::rename(tmp, path, ec);
+    }
+    if (ec) { std::error_code e3; std::filesystem::remove(tmp, e3); return false; }
+    return true;
+}
+
+bool readSmallFile(const std::string& path, std::string& out, std::uintmax_t maxBytes) {
+    out.clear();
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(path, ec) || ec) return false;
+    auto size = std::filesystem::file_size(path, ec);
+    if (ec || size > maxBytes) return false;
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    out.assign(static_cast<size_t>(size), '\0');
+    f.read(out.data(), static_cast<std::streamsize>(size));
+    out.resize(static_cast<size_t>(f.gcount()));
+    return true;
 }
 
 // ======================================================================= save file
@@ -1026,7 +1083,9 @@ void Game::saveSettings() {
 
 void Game::loadSave() {
     m_save = SaveData{};
-    std::ifstream f(SAVE_FILE);
+    std::string data;
+    readSmallFile(SAVE_FILE, data, 64 * 1024);
+    std::istringstream f(data);
     std::string line;
     while (std::getline(f, line)) {
         std::istringstream in(line);
@@ -1043,6 +1102,7 @@ void Game::loadSave() {
         else if (key == "wormhole") in >> m_save.wormhole;
         else if (key == "bosses") in >> m_save.bossesBeaten;
         else if (key == "ads") in >> m_save.adsClosed;
+        else if (key == "viruses") in >> m_save.virusesDeleted;
         else if (key == "googly") { int g = 0; in >> g; m_googly = g != 0; }
         else if (key == "up") { for (auto& u : m_save.up) if (!(in >> u)) break; }
         else if (key == "owned") {
@@ -1057,15 +1117,21 @@ void Game::loadSave() {
     if (m_save.skin < 0 || m_save.skin >= SKIN_COUNT || !m_save.owned[m_save.skin]) m_save.skin = 0;
     m_save.wormhole = std::clamp(m_save.wormhole, 0, 2);
     if (m_save.skin2 < 0 || m_save.skin2 >= SKIN_COUNT || !m_save.owned[m_save.skin2]) m_save.skin2 = 0;
+    // Counters from the file are kept in a sane range so later sums can't overflow.
+    for (long* c : {&m_save.shards, &m_save.lifetimeKills, &m_save.lifetimeOd, &m_save.lifetimeShards, &m_save.xp, &m_save.adsClosed, &m_save.virusesDeleted})
+        *c = std::clamp(*c, 0L, SAVE_COUNTER_MAX);
+    m_save.ach &= (1u << static_cast<int>(Ach::COUNT)) - 1u;
+    m_save.bossesBeaten &= (1u << BOSS_KINDS) - 1u;
     m_save.lifetimeShards = std::max(m_save.lifetimeShards, m_save.shards);
 }
 
 void Game::writeSave() {
-    std::ofstream f(SAVE_FILE);
+    std::ostringstream f;
     f << "shards " << m_save.shards << "\nskin " << m_save.skin << "\nskin2 " << m_save.skin2 << "\nach " << m_save.ach
-      << "\nkills " << m_save.lifetimeKills << "\nod " << m_save.lifetimeOd << "\nlifetime " << m_save.lifetimeShards << "\nxp " << m_save.xp << "\nwormhole " << m_save.wormhole << "\nbosses " << m_save.bossesBeaten << "\nads " << m_save.adsClosed << "\ngoogly " << (m_googly ? 1 : 0) << "\nup";
+      << "\nkills " << m_save.lifetimeKills << "\nod " << m_save.lifetimeOd << "\nlifetime " << m_save.lifetimeShards << "\nxp " << m_save.xp << "\nwormhole " << m_save.wormhole << "\nbosses " << m_save.bossesBeaten << "\nads " << m_save.adsClosed << "\nviruses " << m_save.virusesDeleted << "\ngoogly " << (m_googly ? 1 : 0) << "\nup";
     for (int u : m_save.up) f << ' ' << u;
     f << "\nowned";
     for (bool o : m_save.owned) f << ' ' << (o ? 1 : 0);
     f << '\n';
+    writeFileAtomic(SAVE_FILE, f.str());
 }

@@ -346,6 +346,12 @@ void Audio::init() {
     b.clear(); noiseBurst(b, 0, 0.06f, 0.4f, 0.4f, 0.4f, 8.f, true); tone(b, 0.05f, Wave::Square, 1568, 1568, 0.1f, 0.22f, 6.f);
     tone(b, 0.12f, Wave::Square, 2093, 2093, 0.35f, 0.22f, 5.f); make(Sfx::Kaching, b);
     b.clear(); { int n[] = {60, 64, 67, 72, 76}; for (int i = 0; i < 5; i++) tone(b, i * 0.06f, Wave::Tri, midiHz(n[i]), midiHz(n[i]), 0.3f, 0.3f, 3.f); } make(Sfx::Heal, b);
+    // round 6b: virus packet launch (dial-up warble), the classic error "bonk", and infection (glitchy crunch)
+    b.clear(); for (int i = 0; i < 6; i++) tone(b, i * 0.05f, Wave::Square, i % 2 ? 1200.f : 2100.f, i % 2 ? 900.f : 2400.f, 0.05f, 0.18f, 3.f);
+    noiseBurst(b, 0.3f, 0.12f, 0.3f, 0.2f, 0.3f, 4.f, true); make(Sfx::Virus, b);
+    b.clear(); tone(b, 0, Wave::Tri, 440, 440, 0.32f, 0.45f, 3.f); tone(b, 0, Wave::Sine, 220, 220, 0.32f, 0.3f, 3.f); make(Sfx::Error, b);
+    b.clear(); for (int i = 0; i < 8; i++) tone(b, i * 0.035f, Wave::Saw, 200.f + (i * 37 % 5) * 180.f, 90.f + (i * 53 % 7) * 60.f, 0.04f, 0.3f, 5.f);
+    noiseBurst(b, 0, 0.35f, 0.6f, 0.05f, 0.5f, 3.f, true); tone(b, 0.3f, Wave::Square, 160, 60, 0.4f, 0.3f, 2.f); make(Sfx::Infected, b);
     b.clear(); tone(b, 0, Wave::Sine, 520, 520, 0.8f, 0.18f, 0.05f, 0.01f, 0.25f, 5.f); tone(b, 0, Wave::Square, 260, 260, 0.8f, 0.04f, 0.05f, 0.01f, 0.25f, 5.f); make(Sfx::Ufo, b);
     b.clear(); tone(b, 0, Wave::Saw, 70, 45, 1.6f, 0.6f, 1.5f, 0.05f, 0.08f, 9.f); tone(b, 0, Wave::Saw, 105, 66, 1.6f, 0.4f, 1.5f, 0.05f, 0.08f, 7.f);
     noiseBurst(b, 0, 1.6f, 0.5f, 0.08f, 0.02f, 1.5f); make(Sfx::BossRoar, b, 1.3f);

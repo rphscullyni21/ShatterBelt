@@ -4,6 +4,7 @@
  */
 #pragma once
 #include <SFML/Graphics.hpp>
+#include <cstdint>
 #include <deque>
 #include <optional>
 #include <string>
@@ -93,6 +94,20 @@ struct Shard {                 // in-game currency pickup
     bool dead = false;
 };
 
+constexpr long SAVE_COUNTER_MAX = 2'000'000'000L;   // fits a 32-bit long (Windows)
+
+// Safe file helpers (meta.cpp): swap-in writes and size-capped reads.
+bool writeFileAtomic(const std::string& path, const std::string& data);
+int planetCount();   // quests.cpp
+bool readSmallFile(const std::string& path, std::string& out, std::uintmax_t maxBytes);
+
+// round 6b: computer viruses from electronic bosses, and trash talk
+enum class VirusKind { Reverse, Lag, Popup, Jammed, Glitch, Miner, Sticky, COUNT };
+enum class Talk { PlayerHit, PlayerDied, Infected, Firewall, VirusDeleted, BossHealed, Idle, Bomb, VirusLaunch, Cured, WaveClear };
+struct VirusShot { sf::Vector2f pos, vel; float t = 0.f, life = 7.f, rot = 0.f, spin = 0.f; bool dead = false; };
+const char* allyName(int a);     // quests.cpp
+sf::Color allyColor(int a);
+
 struct SaveData {              // persists between runs
     long shards = 0;
     std::array<int, static_cast<size_t>(Upg::COUNT)> up{};
@@ -104,6 +119,7 @@ struct SaveData {              // persists between runs
     int wormhole = 0;   // 0 none, 1 Wormhole Drive, 2 Mk II
     unsigned bossesBeaten = 0;   // bitmask of BossKind, all runs
     long adsClosed = 0;          // pop-up ads shot closed, all runs
+    long virusesDeleted = 0;     // virus packets shot down, all runs
 };
 
 struct RunPerks {   // bought from the level-up pop-up, reset every run
@@ -197,6 +213,7 @@ struct AdPop {          // a pop-up ad drifting through space. Shoot the X to cl
     float scale = 1.f, t = 0.f, life = 26.f, flash = 0.f;
     int kind = 0, gen = 0;
     bool spawned = false, dead = false;
+    bool virus = false;   // opened by the POPUP.VBS virus: stays up during boss fights
 };
 struct Burst { sf::Vector2f pos; std::string text; sf::Color col; float life, maxLife, rot, size; };   // comic "KRAK!"
 struct Medic { sf::Vector2f pos, vel; float hp = 4.f, t = 0.f, flash = 0.f; bool dead = false; };       // boss pit crew
@@ -257,6 +274,7 @@ struct Settings {
     int colorFilter = 0;    // COLOR_FILTERS
     bool flashes = true, aberration = true, motionBlur = false;
     bool calm = false;      // REDUCED FLASH MODE: far fewer, softer, less saturated lights
+    int talk = 0;           // TRASH TALK: 0 filthy, 1 clean (grawlix), 2 off
     std::array<int, ACT_COUNT> keys{}, pads{};
 };
 
@@ -304,6 +322,8 @@ struct Options {
     float bossHp = -1.f;        // testing: bosses start with this fraction of their health
     int ally = -1;              // testing: start with this ally
     bool googly = false;        // testing: googly eyes on
+    int virus = -1;             // testing: the ship starts infected with this virus
+    int talk = -1;              // testing: trash talk 0 filthy, 1 clean, 2 off
 };
 
 // ----------------------------------------------------------------- game
@@ -317,6 +337,33 @@ private:
     // flow
     void newRun(bool demo);
     void toTitle();
+    void clearRunEntities();
+    void spendShards(long n);
+    // viruses (virus.cpp)
+    static int virusCount();
+    static bool electronicBoss(BossKind k);
+    bool infected(VirusKind v, int p) const;
+    void launchVirus(sf::Vector2f from, sf::Vector2f toward, float spread);
+    void infect(int kind);
+    void cureVirus(const char* why);
+    void defragVirus(int p);
+    void applyVirusInput(Input& in, int p);
+    void updateViruses(float dt);
+    void drawVirusesWorld();
+    void drawVirusHud();
+    std::vector<VirusShot> m_viruses;
+    int m_virus = -1;            // VirusKind the ship is infected with, -1 none
+    float m_virusT = 0.f, m_virusMax = 8.f, m_virusTick = 0.f, m_virusDlgT = 0.f, m_virusLaunchT = 4.f;
+    // trash talk (talk.cpp)
+    static std::string censor(const std::string& line);
+    bool trashTalk(Talk what);
+    void updateTalk(float dt);
+    void drawTalk();
+    float m_talkCd = 0.f, m_talkT = 0.f, m_lastShotT = 0.f;
+    std::string m_talkWho, m_talkLine;
+    sf::Color m_talkCol;
+    int leadShip() const { return m_nPlayers == 2 && !m_ships[0].alive && m_ships[1].alive ? 1 : 0; }
+    void skipAd();
     void startWave(int n);
     void update(float dt);
     void updatePlaying(float dt);
@@ -541,7 +588,7 @@ private:
     void drawEvolutions();
     void drawEvoBanner();
     void miniBlast(sf::Vector2f pos, float radius, float dmg);
-    std::vector<sf::Vector2f> crownOrbs(int p) const;
+    std::array<sf::Vector2f, 3> crownOrbs(int p) const;
     int m_armor = 0;           // HULL PLATING hits left this wave
     int maxLives() const { return MAX_LIVES + (m_nPlayers == 2 ? 1 : 0); }
     void gainLife(sf::Vector2f at);
@@ -601,6 +648,9 @@ private:
     sf::RenderTexture m_final;
     sf::RenderTexture m_replayRT;
     sf::Texture m_replayTex;
+    std::optional<sf::Text> m_textObj;   // reused by text()
+    sf::VertexArray m_halftone; sf::Color m_halftoneSky;   // comic panel dots, cached
+    std::string m_evWrapSrc[3], m_evWrapOut[3];             // comic panel wrapped text, cached
     std::deque<std::vector<uint8_t>> m_replay;
     float m_recT = 0.f;
     int m_replaySel = 0;
@@ -615,6 +665,11 @@ private:
 
     // high scores
     std::vector<HighScore> m_scores;
+    std::string m_scoreFileName;
+    bool m_typedInitials = false;    // initials came from the keyboard, so Enter submits
+    bool m_adFireArmed = false;      // fire was let go during the ad break, so a press can skip
+    bool m_savedMenu = false; int m_menuPlayers = 1; Mode m_menuMode = Mode::Arcade;   // menu picks kept over attract mode
+    std::vector<Blast> m_readyBlasts;   // scratch, reused every frame   // the table m_scores was loaded from
     bool m_entering = false;
     std::string m_initials;
     int m_newRank = -1;

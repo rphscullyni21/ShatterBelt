@@ -87,7 +87,7 @@ void Game::updateAds(float dt) {
         if (a.pos.x < hw + 4.f || a.pos.x > W - hw - 4.f) { a.vel.x = -a.vel.x; a.pos.x = std::clamp(a.pos.x, hw + 4.f, W - hw - 4.f); }
         if (a.pos.y < hh + 60.f || a.pos.y > H - hh - 96.f) { a.vel.y = -a.vel.y; a.pos.y = std::clamp(a.pos.y, hh + 60.f, H - hh - 96.f); }
         if (a.life <= 0.f) { a.dead = true; popup(a.pos, "OFFER EXPIRED", sf::Color(170, 170, 190), 10); }
-        if (m_boss || m_phase == Phase::Clear || m_phase == Phase::Quest) { if (a.life > 1.f) a.life = 1.f; }   // ads clear out when something important happens
+        if (!a.virus && (m_boss || m_phase == Phase::Clear || m_phase == Phase::Quest)) { if (a.life > 1.f) a.life = 1.f; }   // ads clear out when something important happens
     }
     // shooting them: the X closes it (points + shards), the body "clicks" it, and clicking opens another ad
     std::vector<AdPop> spawned;
@@ -139,7 +139,7 @@ void Game::drawAd(sf::Vector2f c, float s, int kind, float alpha, float t, bool 
     gfx::VA va{sf::PrimitiveType::Triangles};
     // window chrome
     gfx::rect(va, P(-3, -3), {(AD_W + 6) * s, (AD_H + 6) * s}, Al(sf::Color(0, 0, 0, 120)));
-    gfx::rect(va, P(0, 0), {AD_W * s, AD_H * s}, Al(sf::Color(185, 185, 200)));
+    gfx::rect(va, P(0, 0), {AD_W * s, AD_H * s}, Al(sf::Color(140, 140, 152)));   // window chrome kept under the bloom threshold
     gfx::rect(va, P(2, 2), {(AD_W - 4) * s, 18 * s}, Al(scale(A.accent, 0.45f)));
     gfx::rect(va, P(2, 22), {(AD_W - 4) * s, (AD_H - 24) * s}, Al(flash ? mix(A.bg, sf::Color::White, 0.4f) : A.bg, 0.92f));
     // close button
@@ -279,9 +279,9 @@ void Game::drawAd(sf::Vector2f c, float s, int kind, float alpha, float t, bool 
             break;
     }
     // call-to-action button and the little AD badge
-    gfx::rect(va, P(148, 124), {118 * s, 24 * s}, Al(sf::Color(225, 185, 40)));
+    gfx::rect(va, P(148, 124), {118 * s, 24 * s}, Al(sf::Color(160, 128, 28)));
     gfx::rect(va, P(148, 144), {118 * s, 4 * s}, Al(sf::Color(160, 120, 20)));
-    gfx::rect(va, P(10, 136), {22 * s, 13 * s}, Al(sf::Color(230, 200, 60)));
+    gfx::rect(va, P(10, 136), {22 * s, 13 * s}, Al(sf::Color(165, 140, 40)));
     m_scene.draw(va);
 
     auto T = [&](const std::string& str, float x, float y, float size, sf::Color col, float align) {
@@ -316,7 +316,7 @@ void Game::drawAdBreak() {
     gfx::rect(va, {0.f, 0.f}, {W, H}, sf::Color(0, 0, 0, u8(170 * k)));
     gfx::rect(va, {W / 2 - 340.f, 110.f}, {680.f, 470.f}, sf::Color(20, 20, 35, u8(235 * k)));
     gfx::rect(va, {W / 2 - 340.f, 110.f}, {680.f, 4.f}, hsv(m_time * 120.f, 0.6f, 1.f, 255 * k));
-    float left = std::max(0.f, 3.f - t);
+    float left = std::max(0.f, AD_SKIP_AT - m_phaseT);
     bool canSkip = left <= 0.f;
     gfx::rect(va, {W / 2 + 140.f, 520.f}, {180.f, 40.f}, canSkip ? sf::Color(240, 240, 250, u8(230 * k)) : sf::Color(60, 60, 80, u8(230 * k)));
     m_scene.draw(va);

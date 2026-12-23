@@ -48,10 +48,10 @@ void Game::miniBlast(sf::Vector2f pos, float radius, float dmg) {
     if (m_boss && len(m_boss->pos - pos) < radius + m_boss->r) damageBoss(dmg, pos);
 }
 
-std::vector<sf::Vector2f> Game::crownOrbs(int p) const {
-    std::vector<sf::Vector2f> out;
+std::array<sf::Vector2f, 3> Game::crownOrbs(int p) const {   // fixed array: no allocation per frame
+    std::array<sf::Vector2f, 3> out;
     const Ship& s = m_ships[p];
-    for (int i = 0; i < 3; i++) out.push_back(s.pos + dir(m_crownAng + i * 120.f + p * 60.f) * (s.r + 52.f));
+    for (int i = 0; i < 3; i++) out[i] = s.pos + dir(m_crownAng + i * 120.f + p * 60.f) * (s.r + 52.f);
     return out;
 }
 
@@ -116,6 +116,7 @@ void Game::updateEvolutions(float dt) {
                 for (auto& u : m_ufos) if (!u.dead && len(u.pos - o) < 28.f) damageUfo(u, 6.f * dmgK * dt);
             }
             if (!zap) continue;
+            const size_t boltsBefore = m_bolts.size();
             for (auto& o : orbs) {
                 sf::Vector2f from = o;
                 std::vector<const void*> hit;
@@ -148,7 +149,7 @@ void Game::updateEvolutions(float dt) {
                     from = to;
                 }
             }
-            if (!m_bolts.empty()) m_audio.play(Sfx::Laser, 30.f, frand(1.9f, 2.2f));
+            if (m_bolts.size() > boltsBefore) m_audio.play(Sfx::Laser, 30.f, frand(1.9f, 2.2f));   // only when this zap hit something
         }
     }
 

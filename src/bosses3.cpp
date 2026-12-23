@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include "game.h"
+#include <sstream>
 #include "tables.h"
 #include "util.h"
 
@@ -66,7 +67,7 @@ const BossLines LINES[BOSS_KINDS] = {
 
 static_assert(std::size(BOSS_CARDS) == BOSS_KINDS, "every boss needs a cutscene card");
 
-const char* pick(const std::vector<const char*>& v) { return v.empty() ? nullptr : v[irand(0, static_cast<int>(v.size()) - 1)]; }
+const char* pick(const std::vector<const char*>& v) { return v.empty() ? "" : v[irand(0, static_cast<int>(v.size()) - 1)]; }   // never null: bossSay builds a string from it
 
 // curved line (for solar flares)
 std::vector<sf::Vector2f> arc(sf::Vector2f from, float ang, float bend, float length, int steps) {
@@ -91,7 +92,7 @@ void Game::bossCue(BossCue cue, float vol) {
 }
 
 void Game::bossSay(const std::string& line, BossCue cue) {
-    if (!m_boss) return;
+    if (!m_boss || line.empty()) return;
     m_boss->say = line;
     m_boss->sayT = 2.2f + line.size() * 0.03f;
     bossCue(cue, 95.f);
@@ -928,14 +929,28 @@ void Game::drawBossBubble() {
     if (!m_boss || m_boss->sayT <= 0.f || m_boss->say.empty() || m_phase == Phase::BossIntro) return;
     const Boss& b = *m_boss;
     float a = std::min(1.f, b.sayT * 4.f);
-    float w = b.say.size() * 10.f + 26.f, h = 30.f;
+    // Long lines (the trash talk gets wordy) wrap onto up to three lines so the bubble always fits.
+    std::vector<std::string> lines;
+    {
+        std::istringstream words(b.say);
+        std::string wd, cur;
+        while (words >> wd) {
+            if (!cur.empty() && cur.size() + 1 + wd.size() > 40) { lines.push_back(cur); cur.clear(); }
+            cur += (cur.empty() ? "" : " ") + wd.substr(0, 40);
+        }
+        if (!cur.empty()) lines.push_back(cur);
+        if (lines.size() > 3) lines.resize(3);
+    }
+    size_t longest = 0;
+    for (auto& l : lines) longest = std::max(longest, l.size());
+    float w = std::min(W - 40.f, longest * 10.f + 26.f), h = 14.f + lines.size() * 16.f;
     float top = b.kind == BossKind::Dreadnought || b.kind == BossKind::GhostShip ? 70.f : b.r + 40.f;
-    sf::Vector2f p = b.pos + sf::Vector2f{0.f, -top - 20.f};
-    bool below = p.y < 70.f;
-    if (below) p.y = b.pos.y + top + 30.f;
-    p.x = std::clamp(p.x, w / 2 + 10.f, W - w / 2 - 10.f);
-    p.y = std::clamp(p.y, 60.f, H - 40.f);
-    sf::Color bg(235, 235, 245, u8(235 * a)), edge(30, 30, 40, u8(255 * a));
+    sf::Vector2f p = b.pos + sf::Vector2f{0.f, -top - 20.f - (h - 30.f) / 2.f};
+    bool below = p.y - h / 2.f < 50.f;
+    if (below) p.y = b.pos.y + top + 30.f + (h - 30.f) / 2.f;
+    p.x = std::clamp(p.x, w / 2 + 10.f, std::max(w / 2 + 10.f, W - w / 2 - 10.f));
+    p.y = std::clamp(p.y, 50.f + h / 2.f, std::max(50.f + h / 2.f, H - 40.f - h / 2.f));
+    sf::Color bg(150, 150, 158, u8(240 * a)), edge(30, 30, 40, u8(255 * a));   // kept under the bloom threshold
     sf::ConvexShape tail(3);
     float tx = std::clamp(b.pos.x, p.x - w / 2 + 16.f, p.x + w / 2 - 16.f);
     tail.setPoint(0, {tx - 9.f, below ? p.y - h / 2 + 2.f : p.y + h / 2 - 2.f});
@@ -949,7 +964,8 @@ void Game::drawBossBubble() {
     m_scene.draw(box);
     tail.setOutlineThickness(0.f);
     m_scene.draw(tail);
-    text(b.say, p, 10, sf::Color(25, 25, 35, u8(255 * a)), 0.5f);
+    for (size_t i = 0; i < lines.size(); i++)
+        text(lines[i], {p.x, p.y - (lines.size() - 1) * 8.f + i * 16.f}, 10, sf::Color(15, 15, 22, u8(255 * a)), 0.5f);
 }
 
 void Game::drawBoss3(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool enraged) {
@@ -1136,7 +1152,7 @@ void Game::drawBoss3(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool enr
             for (int i = 0; i < 5; i++) gfx::rect(m_main, bp + sf::Vector2f{-40.f + i * 17.f, 56.f}, {10.f, 8.f}, sf::Color(200, 200, 190));
             for (int e = -1; e <= 1; e += 2) {   // exhaust stacks on the crown, puffing smoke
                 gfx::rect(m_main, bp + sf::Vector2f{e * 40.f - 9.f, -92.f}, {18.f, 24.f}, dark);
-                if (std::fmod(b.t + e * 0.3f, 1.2f) < 0.03f)
+                if (m_state == State::Playing && std::fmod(b.t + e * 0.3f, 1.2f) < 0.03f)   // not while paused
                     m_parts.push_back({bp + sf::Vector2f{e * 40.f, -96.f}, {0, -50}, 1.2f, 1.2f, 14.f, 0.6f, 0, 0, sf::Color(80, 80, 90, 110), PType::Smoke});
             }
             for (int i = 0; i < 4; i++) for (int e = -1; e <= 1; e += 2) gfx::circle(m_main, bp + sf::Vector2f{e * 60.f, -55.f + i * 30.f}, 4.f, dark, 8);   // rivets

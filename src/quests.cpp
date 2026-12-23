@@ -128,6 +128,10 @@ std::string wrap(const std::string& s, size_t n) {
 
 }  // namespace
 
+int planetCount() { return static_cast<int>(planets().size()); }
+const char* allyName(int a) { return ALLIES[std::clamp(a, 0, static_cast<int>(std::size(ALLIES)) - 1)].name; }
+sf::Color allyColor(int a) { return ALLIES[std::clamp(a, 0, static_cast<int>(std::size(ALLIES)) - 1)].col; }
+
 // ======================================================================= run reset + shared update
 
 void Game::resetRound6() {
@@ -137,6 +141,8 @@ void Game::resetRound6() {
     m_quest = QuestKind::None; m_questDone = false; m_lastQuest = -10; m_planetsVisited = 0; m_planetsSeen = 0;
     m_allies = 0; m_skills = 0; m_fizzT = 40.f; m_berthaT = 1.f; m_allyLineT = 18.f; m_echoN = 0; m_luck = 1.f; m_ambush = 0;
     if (m_opt.ally >= 0 && m_opt.ally < static_cast<int>(AllyKind::COUNT)) m_allies |= 1u << m_opt.ally;
+    m_viruses.clear(); m_virus = -1; m_virusT = 0.f; m_virusDlgT = 0.f; m_virusLaunchT = 4.f;
+    m_talkT = m_talkCd = 0.f; m_lastShotT = m_time;
 }
 
 void Game::updateRound6(float dt) {
@@ -146,6 +152,8 @@ void Game::updateRound6(float dt) {
     std::erase_if(m_bursts, [](const Burst& b) { return b.life <= 0.f; });
     updateMedics(dt);
     updateAllies(dt);
+    updateViruses(dt);
+    updateTalk(dt);
     if (m_phase == Phase::Quest) updateQuest(dt);
 }
 
@@ -268,6 +276,7 @@ void Game::drawChart() {
 // ======================================================================= quests in the arena
 
 void Game::startQuest(QuestKind q, int planet) {
+    planet = std::clamp(planet, 0, planetCount() - 1);
     m_quest = q;
     m_questPlanet = planet;
     m_phase = Phase::Quest;
@@ -356,10 +365,16 @@ void Game::updateQuest(float dt) {
         if (m_questDoneT > 2.4f && m_state == State::Playing) {
             m_quest = QuestKind::None;
             m_qobjs.clear();
+            for (auto& r : m_rocks) if (!r.dead) sparks(r.pos, 6, sf::Color(160, 160, 170), 160, 0.4f);
+            m_rocks.clear(); m_newRocks.clear();   // detour obstacles don't follow you into the next wave
             startWave(m_wave + 1);
         }
         return;
     }
+    // Every detour keeps its objects at fixed slots; if they are somehow missing, end it cleanly.
+    size_t need = m_quest == QuestKind::Rescue ? 2 : m_quest == QuestKind::Planet ? 1 : 0;
+    if (m_quest == QuestKind::Dojo) need = static_cast<size_t>(std::max(0, m_questNeed));
+    if (m_qobjs.size() < need) { finishQuest(false, ""); return; }
     if (m_phaseT > 1.2f) m_questT -= dt;
     int who = -1;
     for (int p = 0; p < m_nPlayers; p++) if (m_ships[p].alive) { who = p; break; }
@@ -596,7 +611,7 @@ void Game::drawQuestWorld() {
             if (active) labels.push_back({std::to_string(i + 1), r.pos});
         }
         if (m_questGot < m_questNeed && m_questGot < static_cast<int>(m_qobjs.size())) {   // arrow from the ship toward the ring
-            const Ship& s = m_ships[0];
+            const Ship& s = m_ships[leadShip()];
             sf::Vector2f d = norm(m_qobjs[m_questGot].pos - s.pos);
             gfx::tri(va, s.pos + d * 52.f, s.pos + d * 40.f + sf::Vector2f{-d.y, d.x} * 7.f, s.pos + d * 40.f - sf::Vector2f{-d.y, d.x} * 7.f, sf::Color(255, 210, 90));
         }
@@ -619,6 +634,7 @@ void Game::drawQuestHud() {
 // ======================================================================= comic-book panels
 
 void Game::openPlanet(int planet) {
+    planet = std::clamp(planet, 0, planetCount() - 1);
     const auto& P = planets()[planet];
     m_planetsSeen |= 1u << planet;
     if (!m_demo && ++m_planetsVisited >= 3) unlock(Ach::Tourist);
@@ -655,7 +671,7 @@ void Game::pickChoice(int i) {
         m_audio.play(Sfx::Hurt, 40.f, 1.8f);
         return;
     }
-    if (c.cost > 0) m_runShards -= c.cost;
+    if (c.cost > 0) spendShards(c.cost);
     bool alt = c.p2 > 0.f && chance(c.p2);
     std::string reward = applyEffect(alt ? c.effect2 : c.effect, alt ? c.amount2 : c.amount);
     if (i == 2 && m_ev.host == "GRANDMA GORP") reward += (reward.empty() ? "" : "\n") + applyEffect(FAmbush, 2);
@@ -670,9 +686,9 @@ std::string Game::applyEffect(int effect, int amount) {
     sf::Vector2f at = focusPos();
     switch (effect) {
         case FShards:
-            m_runShards += amount;
+            if (amount >= 0) m_runShards += amount; else spendShards(std::min<long>(-amount, wallet()));
             return (amount >= 0 ? "+" : "") + std::to_string(amount) + " SHARDS";
-        case FArmor: m_armor += amount; return "+" + std::to_string(amount) + " HULL PLATING";
+        case FArmor: m_armor = std::min(MAX_ARMOR, m_armor + amount); return "+" + std::to_string(amount) + " HULL PLATING";
         case FLife:
             if (m_lives < maxLives()) { m_lives++; return "+1 LIFE"; }
             m_shieldT = std::max(m_shieldT, 15.f);
@@ -742,11 +758,20 @@ void Game::drawEvent() {
     (void)pop;
     // the panel: thick black border, white gutter, sky with halftone dots
     gfx::rect(va, {px - 8.f, py - 8.f}, {pw + 16.f, ph + 16.f}, sf::Color(10, 10, 12));
-    gfx::rect(va, {px - 4.f, py - 4.f}, {pw + 8.f, ph + 8.f}, sf::Color(235, 230, 220));
+    gfx::rect(va, {px - 4.f, py - 4.f}, {pw + 8.f, ph + 8.f}, sf::Color(150, 146, 138));   // under the bloom threshold
     gfx::rect(va, {px, py}, {pw, ph}, m_ev.sky);
-    for (int y = 0; y < 24; y++)
-        for (int x = 0; x < 40; x++)
-            gfx::circle(va, {px + 12.f + x * 25.f + (y % 2) * 12.f, py + 12.f + y * 25.f}, 3.f + 2.f * (y / 24.f), scale(m_ev.sky, 1.35f), 6);
+    m_scene.draw(va);
+    va.clear();
+    // The 960 halftone dots only change with the sky, so they're built once per panel, not every frame.
+    if (m_halftone.getVertexCount() == 0 || m_halftoneSky != m_ev.sky) {
+        m_halftone.clear();
+        m_halftone.setPrimitiveType(sf::PrimitiveType::Triangles);
+        for (int y = 0; y < 24; y++)
+            for (int x = 0; x < 40; x++)
+                gfx::circle(m_halftone, {px + 12.f + x * 25.f + (y % 2) * 12.f, py + 12.f + y * 25.f}, 3.f + 2.f * (y / 24.f), scale(m_ev.sky, 1.35f), 6);
+        m_halftoneSky = m_ev.sky;
+    }
+    m_scene.draw(m_halftone);
     // ground / horizon
     gfx::rect(va, {px, py + 330.f}, {pw, ph - 330.f}, scale(m_ev.sky, 0.6f));
     // host portrait
@@ -761,7 +786,7 @@ void Game::drawEvent() {
     gfx::tri(va, {bpos.x + 8.f, bpos.y + 116.f}, {bpos.x + 8.f, bpos.y + 152.f}, {face.x + 88.f, face.y - 34.f}, sf::Color(150, 148, 140));
     // caption box (yellow, top-left, like every comic ever)
     gfx::rect(va, {px + 16.f, py + 16.f}, {600.f, 56.f}, sf::Color(10, 10, 12));
-    gfx::rect(va, {px + 19.f, py + 19.f}, {594.f, 50.f}, sf::Color(190, 165, 80));
+    gfx::rect(va, {px + 19.f, py + 19.f}, {594.f, 50.f}, sf::Color(150, 130, 62));
     // name tag
     gfx::rect(va, {face.x - 120.f, py + 372.f}, {240.f, 30.f}, sf::Color(10, 10, 12));
     // the choice area / result area
@@ -772,8 +797,13 @@ void Game::drawEvent() {
             if (i == m_evSel) gfx::rect(va, {px + 26.f, cy + 12.f + i * 46.f}, {pw - 52.f, 38.f}, sf::Color(255, 140, 0, 70));
     m_scene.draw(va);
 
-    text(wrap(m_ev.caption, 60), {px + 30.f, py + 44.f}, 9, sf::Color(15, 10, 5), 0.f);
-    text(wrap(m_ev.speech, 38), {bpos.x + bsize.x / 2.f, bpos.y + bsize.y / 2.f}, 12, sf::Color(10, 10, 14), 0.5f);
+    // wrapped text is cached: it only changes when the panel or the result does
+    auto cached = [&](int slot, const std::string& src, size_t width) -> const std::string& {
+        if (m_evWrapSrc[slot] != src || m_evWrapOut[slot].empty()) { m_evWrapSrc[slot] = src; m_evWrapOut[slot] = wrap(src, width); }
+        return m_evWrapOut[slot];
+    };
+    text(cached(0, m_ev.caption, 60), {px + 30.f, py + 44.f}, 9, sf::Color(15, 10, 5), 0.f);
+    text(cached(1, m_ev.speech, 38), {bpos.x + bsize.x / 2.f, bpos.y + bsize.y / 2.f}, 12, sf::Color(10, 10, 14), 0.5f);
     text(m_ev.host, {face.x, py + 387.f}, 11, sf::Color(255, 230, 150), 0.5f);
     text(m_ev.place, {px + pw - 20.f, py + 38.f}, 10, sf::Color(255, 255, 255), 1.f, 3.f);
     if (m_evPicked < 0) {
@@ -785,7 +815,7 @@ void Game::drawEvent() {
             hit(sf::FloatRect({px + 26.f, cy + 12.f + i * 46.f}, {pw - 52.f, 38.f}), 990 + i);
         }
     } else {
-        text(wrap(m_evResult, 70), {W / 2, cy + (ph - 436.f) / 2.f - 8.f}, 10, sf::Color(240, 240, 245), 0.5f, 2.f);
+        text(cached(2, m_evResult, 70), {W / 2, cy + (ph - 436.f) / 2.f - 8.f}, 10, sf::Color(240, 240, 245), 0.5f, 2.f);
         if (m_evT > 0.5f) {
             text(m_padLast ? "PRESS " + std::string(padName(PAD_SOUTH)) + " TO CONTINUE" : "PRESS ENTER OR CLICK TO CONTINUE", {W / 2, py + ph - 16.f}, 8, sf::Color(170, 170, 190), 0.5f);
             hit(sf::FloatRect({px, cy}, {pw, ph - 436.f + 20.f}), 995);
@@ -957,7 +987,7 @@ void Game::learnSkill(int k) {
 
 void Game::updateAllies(float dt) {
     if (m_allies == 0) return;
-    const Ship& s = m_ships[0];
+    const Ship& s = m_ships[leadShip()];   // allies follow whoever is still flying in co-op
     if (hasAlly(AllyKind::Byte) && s.alive) {   // fetch!
         for (auto& sh : m_shards) if (len(sh.pos - s.pos) < 320.f) sh.pos += norm(s.pos - sh.pos) * 380.f * dt;
         for (auto& p : m_pickups) if (len(p.pos - s.pos) < 260.f) p.pos += norm(s.pos - p.pos) * 220.f * dt;
@@ -993,7 +1023,7 @@ void Game::updateAllies(float dt) {
 }
 
 void Game::drawAlliesWorld() {
-    const Ship& s = m_ships[0];
+    const Ship& s = m_ships[leadShip()];
     if (m_allies == 0 || !s.alive) return;
     gfx::VA va{sf::PrimitiveType::Triangles};
     if (hasAlly(AllyKind::Bertha)) {
@@ -1062,7 +1092,8 @@ void Game::updateMedics(float dt) {
             m_audio.play(Sfx::Heal, 90.f);
             sparks(b.pos, 30, sf::Color(120, 255, 140), 260);
             static const char* AH[] = {"AHH, GOOD AS NEW!", "THAT'S THE STUFF!", "TOO SLOW, PILOT!"};
-            bossSay(AH[irand(0, 2)]);
+            m_talkCd = 0.f;
+            if (!trashTalk(Talk::BossHealed)) bossSay(AH[irand(0, 2)]);
             continue;
         }
         for (auto& bl : m_bullets) {

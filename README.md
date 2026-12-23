@@ -104,7 +104,7 @@ Leave it alone for a few seconds and an attract-mode demo plays itself.
 | Daily Challenge | Two wave mutators stacked on every wave, and the combo changes every day (the title screen shows today's). Each day gets its own high score table. |
 
 ### Achievements
-22 achievements. Some pay out shards, and most unlock a ship skin you can't buy:
+23 achievements. Some pay out shards, and most unlock a ship skin you can't buy:
 | Achievement | How | Reward |
 |---|---|---|
 | First Contact | Destroy your first rock | 25 shards |
@@ -129,6 +129,7 @@ Leave it alone for a few seconds and an attract-mode demo plays itself.
 | Good Samaritan | Rescue a stranded ally | 200 shards |
 | Tourist | Land on 3 planets in one run | 250 shards |
 | Grudge Match | Finish off a boss that ran away | 400 shards |
+| Antivirus | Shoot down 25 computer viruses (all runs) | 400 shards |
 
 ### Pilot levels and level-up perks
 Every kill earns XP at twice its base points (combo multipliers don't count, and wave bonuses count only a little), and XP carries over between runs. Your pilot level and XP bar
@@ -210,7 +211,7 @@ Open from the title screen or the pause menu. Six tabs (Tab, Q/E or the pad's bu
   (low for older PCs), FPS counter.
 - **Audio**: music and sound volume.
 - **Controls**: button map, steering speed (turning sensitivity), stick deadzone, mouse crosshair.
-- **Gameplay**: ghost wingman on/off, instant replay on/off.
+- **Gameplay**: trash talk (filthy / clean / off, see below), ghost wingman on/off, instant replay on/off.
 - **Accessibility**: Reduced Flash Mode (see below), color-blind filter (protanopia, deuteranopia, tritanopia), screen shake
   (off / low / full), screen flashes (turn off for softer flashes), color fringing, motion blur.
 - **Guide**: How to Play (shows your current bindings), Power-ups, and The Story.
@@ -460,9 +461,36 @@ shards), Echo Shot (every 6th shot is a big piercing bolt) and Bomb Pockets (+1 
   for extra shards and the Grudge Match achievement. (Not in Boss Rush, and never the
   Motherrock or the Rockworm.)
 
+### Computer viruses
+The electronic bosses (Saucerzilla, the Dreadnought, Baron Von Billings, Ironjaw and the Mirror)
+fire volleys of **virus packets**: little angry floppy-disk bugs that home in on you. Shoot one
+for 150 points (DELETED!), or let your shield block it (FIREWALL!). If one gets you, a fake
+"critical error" box pops up and your ship is infected for 8 seconds with one of these:
+
+| Virus | What it does |
+|---|---|
+| REVERSE.EXE | Left and right swap (mouse pilots: the ship faces away from the crosshair) |
+| LAG.DLL | Engines and steering slow way down |
+| POPUP.VBS | Pop-up ads keep opening around you, even mid-boss |
+| JAMMED.SYS | Your guns fire slower and sometimes just go *click* |
+| GLITCH.SCR | The screen tears and your ship blinks a few pixels sideways |
+| MINER.BAT | Mines "RockCoin" with this run's shards and drains your overdrive |
+| STICKY.KEY | Thrust is stuck on |
+
+Every dash **defrags** 2.5 seconds off, a health pack cures it on the spot, and Byte the space
+dog chews through viruses faster (5.5 s).
+
+### Trash talk
+Everybody is rude now. Bosses taunt you when they hit you, kill you, infect you, get healed, or
+when you bomb them or stop shooting. Your allies are on your side but still give you hell, and
+when nobody else is around, **DEBBIE**, your ship's onboard computer, heckles you herself.
+It swears a lot, so there's a setting (Settings > Gameplay > Trash Talk):
+**FILTHY** (default), **CLEAN** (the swears become comic-book grawlix like #@$%!) or **OFF**.
+No slurs and nothing sexual: it's cartoon villains yelling at a spaceship.
+
 ### Comic-book sound effects
 Big explosions now and then throw up a comic-book starburst: KRAK!, BLAMMO!, KA-POW!, ZZZAP!,
-KABLOOIE! and friends. Bombs go WHOOOOM!, closing an ad goes CLICK!, getting hit goes OOF!
+KABLOOIE! and friends. Bombs go WHOOOOM!, closing an ad goes CLICK!, an armor hit goes CLANK!, dying goes OOF!
 
 ### Juice
 Screen shake, hit-stop, slow motion on death, particles everywhere, bloom, chromatic
@@ -502,7 +530,9 @@ the autopilot, so saves and achievements count), `--screen settings|achievements
 `--event N` (open planet N's comic panel, 0 to 6; with `--quest 1` it picks the planet),
 `--screen chart` (with `--bot`, opens the star chart), `--ad N` (pop-up ad N appears at once, 0 to 17),
 `--ad-break` (every wave clear has an ad break), `--flee` (beaten bosses always run away), `--boss-hp F` (bosses start at fraction F of their health),
-`--ally N` (start with ally N: 0 Barnaby, 1 Byte, 2 Bertha, 3 Dr. Fizz), `--googly` (you'll see).
+`--ally N` (start with ally N: 0 Barnaby, 1 Byte, 2 Bertha, 3 Dr. Fizz), `--googly` (you'll see),
+`--virus N` (start infected with virus N, 0 to 6), `--talk N` (trash talk 0 filthy, 1 clean, 2 off).
+Every number on the command line is range-checked; a bad value is ignored.
 
 ---
 
@@ -525,6 +555,8 @@ src/
   bosses3.cpp   the ten newest bosses, plus speech bubbles, minions and hazards every boss shares
   ads.cpp       pop-up ads, the ad break, comic-book sound effects, a secret
   quests.cpp    the star chart, detours, comic panels, allies, skills, the boss pit crew
+  virus.cpp     computer viruses from the electronic bosses
+  talk.cpp      trash talk (bosses, allies, DEBBIE) and the clean-mode filter
 packaging/
   shatterbelt.ico / .rc    the Windows .exe icon (icon_1024.png is the full-size art)
   main.cpp      command line + startup
@@ -532,6 +564,14 @@ assets/
   PressStart2P-Regular.ttf  (OFL, see OFL.txt)
   icon.png                  window and taskbar icon
 ```
+
+## Save files and safety
+The game never goes online and never runs other programs. It only writes a few text files next
+to itself: `shatterbelt_save.txt`, `shatterbelt_settings.txt`, the score tables and any replay
+GIFs you save. Saves are written to a temporary file first and then swapped in, so a crash or
+power cut can't leave you with a half-written save. When the game reads those files back, it
+checks every value (oversized files, negative or huge numbers, bad key bindings and junk lines
+are ignored or clamped), so a damaged or hand-edited file can't crash it.
 
 ## What changed from the original under the hood
 The assignment required raw `new`/`delete` and fixed pointer arrays, so that's how the

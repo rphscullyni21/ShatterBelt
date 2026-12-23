@@ -392,7 +392,7 @@ void Game::drawBossEx(const Boss& b, sf::Vector2f bp, sf::Vector2f look, bool en
                 gfx::line(m_main, tp, tp + look * 26.f, 6.f, light);
                 if (b.volley > 0 && b.volley % 4 == ti) gfx::glow(m_fx, tp + look * 26.f, 18.f, sf::Color(255, 170, 60, 180));
             }
-            if (enraged && std::fmod(b.t, 0.25f) < 0.02f)
+            if (enraged && m_state == State::Playing && std::fmod(b.t, 0.25f) < 0.02f)   // not while paused: particles only age in play
                 m_parts.push_back({bp + sf::Vector2f{frand(-200.f, 200.f), frand(-30.f, 30.f)}, {0, -40}, 1.f, 1.f, 22.f, 0.5f, 0, 0, sf::Color(70, 60, 60, 120), PType::Smoke});
             // keel cannon
             sf::Vector2f o = bp + sf::Vector2f{0.f, 52.f};

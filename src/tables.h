@@ -111,7 +111,7 @@ constexpr int SKIN_COUNT = static_cast<int>(sizeof(SKINS) / sizeof(SKINS[0]));
 enum class Ach { FirstContact, RockBottom, ComboKing, Motherslayer, SaucerHunter, WormFood, ChainReaction,
                  Untouchable, TeamPlayer, BossRusher, DailyGrind, Overdriven, Hoarder,
                  SpecialDelivery, MadScience, Pantheon, BossCollector, Snivelled,
-                 AdBlocker, GoodSamaritan, Tourist, GrudgeMatch, COUNT };
+                 AdBlocker, GoodSamaritan, Tourist, GrudgeMatch, Antivirus, COUNT };
 struct AchInfo { const char* name; const char* desc; int shards; int skin; };   // skin -1 = shard reward only
 inline const AchInfo ACHIEVEMENTS[] = {
     {"FIRST CONTACT", "DESTROY YOUR FIRST ROCK", 25, -1},
@@ -136,6 +136,7 @@ inline const AchInfo ACHIEVEMENTS[] = {
     {"GOOD SAMARITAN", "RESCUE A STRANDED ALLY", 200, -1},
     {"TOURIST", "LAND ON 3 PLANETS IN ONE RUN", 250, -1},
     {"GRUDGE MATCH", "FINISH OFF A BOSS THAT RAN AWAY", 400, -1},
+    {"ANTIVIRUS", "SHOOT DOWN 25 COMPUTER VIRUSES", 400, -1},
 };
 
 // ------------------------------------------------------------------ boss cutscene cards

@@ -53,6 +53,7 @@ void Game::tractorGrab(int p) {
     tr = Tractor{};
     tr.active = true;
     tr.rk = *pick;
+    tr.rk.pos = s.pos + wrapDelta(s.pos, pick->pos);   // grabbed across a screen edge: pull it onto this side
     tr.ang = angleOf(wrapDelta(s.pos, pick->pos));
     pick->dead = true;   // it lives in the beam now (not scored until it hits something)
     s.tractorCd = tractorCooldown(lvl);
@@ -151,8 +152,7 @@ void Game::drawTractors() {
             }
         }
         gfx::glow(m_fx, rk.pos, rk.r * 1.5f, sf::Color(c.r, c.g, c.b, tr.thrown ? 70 : 45));
-        std::vector<sf::Vector2f> shape = rk.shape;
-        gfx::poly(m_main, rk.pos, shape, rk.rot, rk.r, scale(rockColor(rk), 0.55f), scale(rockColor(rk), 0.7f));
-        gfx::polyOutline(m_main, rk.pos, shape, rk.rot, rk.r, 2.5f, mix(rockColor(rk), c, 0.5f));
+        gfx::poly(m_main, rk.pos, rk.shape, rk.rot, rk.r, scale(rockColor(rk), 0.55f), scale(rockColor(rk), 0.7f));
+        gfx::polyOutline(m_main, rk.pos, rk.shape, rk.rot, rk.r, 2.5f, mix(rockColor(rk), c, 0.5f));
     }
 }
