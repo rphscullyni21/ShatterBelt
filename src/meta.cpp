@@ -244,6 +244,14 @@ void Game::activateHit(int id, bool click) {
         if (click && was) onKey(K::Enter);   // first click selects, second click buys / equips
     } else if (id == 200 || id == 201) {
         if (click && m_hangarTab != id - 200) onKey(K::Tab);
+    } else if (id >= 980 && id < 984) {   // star chart destinations
+        hover(m_chartSel, id - 980);
+        if (click) onKey(K::Enter);
+    } else if (id >= 990 && id < 993) {   // comic panel choices
+        hover(m_evSel, id - 990);
+        if (click) pickChoice(id - 990);
+    } else if (id == 995) {
+        if (click) closeEvent();
     } else if (id >= 960 && id < 963) {   // scoreboard mode tabs
         if (click) scoreboardMode(id - 960 - static_cast<int>(m_mode));
     } else if (id == 299 || id == 399) {
@@ -1034,6 +1042,8 @@ void Game::loadSave() {
         else if (key == "xp") in >> m_save.xp;
         else if (key == "wormhole") in >> m_save.wormhole;
         else if (key == "bosses") in >> m_save.bossesBeaten;
+        else if (key == "ads") in >> m_save.adsClosed;
+        else if (key == "googly") { int g = 0; in >> g; m_googly = g != 0; }
         else if (key == "up") { for (auto& u : m_save.up) if (!(in >> u)) break; }
         else if (key == "owned") {
             int o = 0;
@@ -1053,7 +1063,7 @@ void Game::loadSave() {
 void Game::writeSave() {
     std::ofstream f(SAVE_FILE);
     f << "shards " << m_save.shards << "\nskin " << m_save.skin << "\nskin2 " << m_save.skin2 << "\nach " << m_save.ach
-      << "\nkills " << m_save.lifetimeKills << "\nod " << m_save.lifetimeOd << "\nlifetime " << m_save.lifetimeShards << "\nxp " << m_save.xp << "\nwormhole " << m_save.wormhole << "\nbosses " << m_save.bossesBeaten << "\nup";
+      << "\nkills " << m_save.lifetimeKills << "\nod " << m_save.lifetimeOd << "\nlifetime " << m_save.lifetimeShards << "\nxp " << m_save.xp << "\nwormhole " << m_save.wormhole << "\nbosses " << m_save.bossesBeaten << "\nads " << m_save.adsClosed << "\ngoogly " << (m_googly ? 1 : 0) << "\nup";
     for (int u : m_save.up) f << ' ' << u;
     f << "\nowned";
     for (bool o : m_save.owned) f << ' ' << (o ? 1 : 0);

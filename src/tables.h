@@ -21,6 +21,7 @@ inline const PickInfo PICKUPS[] = {
     {"X", "+1 BOMB", {255, 100, 40}, 6},
     {"1", "1UP", {120, 255, 80}, 2},
     {"C", "OVERDRIVE CHARGE", {255, 220, 0}, 4},
+    {"+", "HEALTH PACK", {90, 255, 140}, 0},   // never random: dropped by rocks, saucers, pit crews, allies, detours
 };
 
 inline const char* WEAPON_NAMES[] = {"BLASTER", "SPREAD SHOT", "RAPID FIRE", "MEGA LASER", "HOMING SWARM", "RICOCHET", "BLACK HOLE GUN", "CHAOS CANNON"};
@@ -109,7 +110,8 @@ constexpr int SKIN_COUNT = static_cast<int>(sizeof(SKINS) / sizeof(SKINS[0]));
 // ------------------------------------------------------------------ achievements
 enum class Ach { FirstContact, RockBottom, ComboKing, Motherslayer, SaucerHunter, WormFood, ChainReaction,
                  Untouchable, TeamPlayer, BossRusher, DailyGrind, Overdriven, Hoarder,
-                 SpecialDelivery, MadScience, Pantheon, BossCollector, Snivelled, COUNT };
+                 SpecialDelivery, MadScience, Pantheon, BossCollector, Snivelled,
+                 AdBlocker, GoodSamaritan, Tourist, GrudgeMatch, COUNT };
 struct AchInfo { const char* name; const char* desc; int shards; int skin; };   // skin -1 = shard reward only
 inline const AchInfo ACHIEVEMENTS[] = {
     {"FIRST CONTACT", "DESTROY YOUR FIRST ROCK", 25, -1},
@@ -130,6 +132,10 @@ inline const AchInfo ACHIEVEMENTS[] = {
     {"PANTHEON", "DEFEAT ZEUS, ODIN, HERA AND ANUBIS", 0, 18},
     {"BOSS COLLECTOR", "DEFEAT 10 DIFFERENT BOSSES", 0, 19},
     {"SNIVELLED", "MAKE LORD SNIVELTON STOP TALKING", 300, -1},
+    {"AD BLOCKER", "CLOSE 15 POP-UP ADS (ALL RUNS)", 300, -1},
+    {"GOOD SAMARITAN", "RESCUE A STRANDED ALLY", 200, -1},
+    {"TOURIST", "LAND ON 3 PLANETS IN ONE RUN", 250, -1},
+    {"GRUDGE MATCH", "FINISH OFF A BOSS THAT RAN AWAY", 400, -1},
 };
 
 // ------------------------------------------------------------------ boss cutscene cards

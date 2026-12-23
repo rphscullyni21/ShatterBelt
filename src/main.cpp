@@ -48,6 +48,13 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(argv[i], "--level")) opt.level = std::atoi(next());
         else if (!std::strcmp(argv[i], "--screen")) opt.screen = next();
         else if (!std::strcmp(argv[i], "--pad-labels")) opt.padLabels = std::atoi(next());
+        else if (!std::strcmp(argv[i], "--quest")) opt.quest = std::atoi(next());
+        else if (!std::strcmp(argv[i], "--event")) opt.event = std::atoi(next());
+        else if (!std::strcmp(argv[i], "--ad")) opt.ad = std::atoi(next());
+        else if (!std::strcmp(argv[i], "--ad-break")) opt.adBreak = true;
+        else if (!std::strcmp(argv[i], "--flee")) opt.flee = true;
+        else if (!std::strcmp(argv[i], "--ally")) opt.ally = std::atoi(next());
+        else if (!std::strcmp(argv[i], "--googly")) opt.googly = true;
         else if (!std::strcmp(argv[i], "--shot-every")) opt.shotEvery = static_cast<float>(std::atof(next()));
     }
     // Run from the folder that holds the executable so assets/ and the score file are found

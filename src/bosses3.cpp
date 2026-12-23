@@ -176,7 +176,13 @@ void Game::updateBossShared(Boss& b, float dt) {
     const BossLines& L = LINES[static_cast<int>(b.kind)];
     if (b.enter >= 1.f && !b.spoke) {
         b.spoke = true;
-        if (L.intro) bossSay(L.intro, BossCue::Shout);
+        if (b.grudge) {
+            static const char* BACK[] = {"REMEMBER ME?! BECAUSE I REMEMBER YOU!", "I'M BACK, AND I BROUGHT A GRUDGE!", "ROUND TWO! NO RUNNING THIS TIME!"};
+            std::string line = BACK[irand(0, 2)];
+            if (b.kind == BossKind::Snivelton) line = "I'M BACK! AND I TOLD MY MOTHER EVERYTHING!";
+            else if (b.kind == BossKind::Baron) line = "I'VE ACQUIRED A REMATCH. HOSTILE TAKEOVER!";
+            bossSay(line, BossCue::Shout);
+        } else if (L.intro) bossSay(L.intro, BossCue::Shout);
         else bossCue(BossCue::Shout, 110.f);
     }
     b.ambT -= dt;

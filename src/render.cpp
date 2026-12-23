@@ -331,6 +331,12 @@ void Game::render() {
     m_scene.clear(bgc);
     m_scene.setView(v);
     drawWorld();
+    {   // round 6 layers: googly eyes, detour objects, allies, pit crews, pop-up ads, comic bursts
+        bool live = m_state == State::Playing || m_state == State::Paused || m_state == State::LevelUp || m_state == State::Chart
+                    || m_state == State::Event || settingsOverPause();
+        drawGoogly();
+        if (live) { drawQuestWorld(); drawAlliesWorld(); drawMedics(); drawAds(); drawBursts(); }
+    }
     m_scene.setView(m_scene.getDefaultView());
 
     switch (m_state) {
@@ -349,6 +355,8 @@ void Game::render() {
         case State::GameOver: drawGameOver(); break;
         case State::Hangar: drawHangar(); break;
         case State::Achievements: drawAchievements(); break;
+        case State::Chart: drawHud(); drawChart(); break;
+        case State::Event: drawHud(); drawEvent(); break;
         case State::Scores: drawScoreboard(); break;
         case State::LevelUp: drawHud(); drawLevelUp(); break;
         case State::Controls: drawControls(); break;
@@ -555,6 +563,15 @@ void Game::drawWorld() {
         std::vector<sf::Vector2f> hex;
         for (int i = 0; i < 6; i++) hex.push_back(dir(i * 60.f));
         float bob = 1.f + 0.1f * std::sin(p.t * 6.f);
+        if (p.kind == PickKind::Health) {   // a white first-aid case with a green cross
+            gfx::glow(m_fx, p.pos, 34.f * bob, util::alpha(col, 60));
+            gfx::rect(m_main, p.pos - sf::Vector2f{16.f, 12.f} * bob, sf::Vector2f{32.f, 24.f} * bob, sf::Color(20, 40, 25));
+            gfx::rect(m_main, p.pos - sf::Vector2f{14.f, 10.f} * bob, sf::Vector2f{28.f, 20.f} * bob, sf::Color(225, 230, 225));
+            gfx::rect(m_main, p.pos - sf::Vector2f{3.f, 7.f} * bob, sf::Vector2f{6.f, 14.f} * bob, sf::Color(40, 190, 90));
+            gfx::rect(m_main, p.pos - sf::Vector2f{7.f, 3.f} * bob, sf::Vector2f{14.f, 6.f} * bob, sf::Color(40, 190, 90));
+            gfx::rect(m_main, p.pos - sf::Vector2f{5.f, 15.f} * bob, sf::Vector2f{10.f, 4.f} * bob, sf::Color(150, 160, 150));
+            continue;
+        }
         gfx::glow(m_fx, p.pos, 38.f * bob, util::alpha(col, 70));
         gfx::poly(m_main, p.pos, hex, p.t * 60.f, 17.f * bob, sf::Color(15, 15, 25, 230), sf::Color(40, 40, 60, 230));
         gfx::polyOutline(m_main, p.pos, hex, p.t * 60.f, 17.f * bob, 2.5f, col);
@@ -888,6 +905,7 @@ void Game::drawWorld() {
     for (const auto& p : m_pickups) {
         if (p.life < 3.f && std::fmod(p.t, 0.2f) < 0.1f) continue;
         const auto& info = PICKUPS[static_cast<int>(p.kind)];
+        if (p.kind == PickKind::Health) continue;
         text(info.letter, p.pos + sf::Vector2f{1, 1}, 12, sf::Color::White, 0.5f);
     }
     for (const auto& p : m_popups) {
@@ -1026,7 +1044,10 @@ void Game::drawHud() {
         float a = std::min(1.f, m_shoutT * 3.f) * 255.f;
         text(m_shout, {W / 2, H * 0.26f}, size, util::alpha(hsv(m_time * 500.f, 0.6f, 1.f), a), 0.5f, 4.f);
     }
+    drawAlliesHud();
+    drawQuestHud();
     drawHotbar();
+    drawAdBreak();
     if (m_phase == Phase::BossIntro && m_boss && m_phaseT < BOSS_INTRO_TIME) drawBossCutscene();
 }
 
@@ -1259,7 +1280,8 @@ void Game::drawBossCutscene() {
         float jitter = t < 1.6f ? frand(-4.f, 4.f) : 0.f;
         text(b.name, {cx + 6.f + jitter, cy + 54.f}, b.name.size() > 18 ? 34 : 40, sf::Color::White, 0.f, 4.f);
         size_t n = static_cast<size_t>(std::max(0.f, (t - 1.8f) * 30.f));   // typewriter tagline
-        std::string tag = std::string(card.tagline).substr(0, std::min(n, std::strlen(card.tagline)));
+        const char* tl = b.grudge ? "IT RAN AWAY LAST TIME. NOW IT HOLDS A GRUDGE." : card.tagline;
+        std::string tag = std::string(tl).substr(0, std::min(n, std::strlen(tl)));
         text(tag, {cx + 8.f, cy + 100.f}, 12, sf::Color(230, 230, 240), 0.f, 2.f);
     }
     if (bars > 0.5f && t > 0.6f)

@@ -339,6 +339,13 @@ void Audio::init() {
     noiseBurst(b, 0, 0.5f, 0.3f, 0.3f, 0.2f, 2.f, true);
     for (int i = 0; i < 5; i++) tone(b, 0.32f + i * 0.04f, Wave::Tri, midiHz(84 + i * 3), midiHz(84 + i * 3), 0.12f, 0.15f, 4.f);
     make(Sfx::Wormhole, b, 1.1f);
+    // round 6: rubber space duck, pop-up ad, ad closed "ka-ching", health pack
+    b.clear(); tone(b, 0, Wave::Saw, 560, 380, 0.16f, 0.35f, 3.f, 0.004f); tone(b, 0, Wave::Square, 1120, 760, 0.16f, 0.12f, 3.f, 0.004f);
+    tone(b, 0.17f, Wave::Saw, 520, 360, 0.12f, 0.28f, 4.f, 0.004f); make(Sfx::Quack, b);
+    b.clear(); tone(b, 0, Wave::Sine, 380, 1300, 0.09f, 0.4f, 2.f); tone(b, 0.09f, Wave::Tri, 1568, 1568, 0.18f, 0.25f, 5.f); make(Sfx::AdPop, b);
+    b.clear(); noiseBurst(b, 0, 0.06f, 0.4f, 0.4f, 0.4f, 8.f, true); tone(b, 0.05f, Wave::Square, 1568, 1568, 0.1f, 0.22f, 6.f);
+    tone(b, 0.12f, Wave::Square, 2093, 2093, 0.35f, 0.22f, 5.f); make(Sfx::Kaching, b);
+    b.clear(); { int n[] = {60, 64, 67, 72, 76}; for (int i = 0; i < 5; i++) tone(b, i * 0.06f, Wave::Tri, midiHz(n[i]), midiHz(n[i]), 0.3f, 0.3f, 3.f); } make(Sfx::Heal, b);
     b.clear(); tone(b, 0, Wave::Sine, 520, 520, 0.8f, 0.18f, 0.05f, 0.01f, 0.25f, 5.f); tone(b, 0, Wave::Square, 260, 260, 0.8f, 0.04f, 0.05f, 0.01f, 0.25f, 5.f); make(Sfx::Ufo, b);
     b.clear(); tone(b, 0, Wave::Saw, 70, 45, 1.6f, 0.6f, 1.5f, 0.05f, 0.08f, 9.f); tone(b, 0, Wave::Saw, 105, 66, 1.6f, 0.4f, 1.5f, 0.05f, 0.08f, 7.f);
     noiseBurst(b, 0, 1.6f, 0.5f, 0.08f, 0.02f, 1.5f); make(Sfx::BossRoar, b, 1.3f);

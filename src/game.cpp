@@ -55,6 +55,7 @@ Game::Game(const Options& opt) : m_opt(opt) {
         if (m_opt.screen == "scores") m_state = State::Scores;
     }
     if (m_opt.padLabels > 0) { m_padLast = true; m_padSony = m_opt.padLabels == 1; }
+    if (m_opt.googly) m_googly = true;
 }
 
 void Game::run() {
@@ -142,7 +143,14 @@ void Game::newRun(bool demo) {
     m_entering = false; m_newRank = -1;
     if (up(Upg::AutoShield)) m_shieldT = 20.f;
     m_audio.music(Track::Main, 55.f);
+    resetRound6();
     startWave(std::max(1, m_opt.startWave));
+    if (!demo && m_opt.quest > 0 && m_opt.quest < static_cast<int>(QuestKind::COUNT)) {   // test hooks
+        m_rocks.clear();
+        startQuest(static_cast<QuestKind>(m_opt.quest), std::max(0, m_opt.event));
+    } else if (!demo && m_opt.event >= 0) openPlanet(m_opt.event % 7);
+    else if (!demo && m_opt.screen == "chart") openChart();
+    if (!demo && m_opt.ad >= 0) { spawnAd({W * 0.7f, H * 0.35f}, 0, m_opt.ad); m_adT = 6.f; }
 }
 
 void Game::toTitle() {
@@ -158,6 +166,7 @@ void Game::toTitle() {
     m_prizes.clear();
     m_godT = 0.f;
     m_ghostT = 0.f;
+    m_ads.clear(); m_medics.clear(); m_bursts.clear(); m_qobjs.clear(); m_quest = QuestKind::None;
     m_ufos.clear();
     m_holes.clear();
     m_pickups.clear();
@@ -178,7 +187,10 @@ void Game::startWave(int n) {
     m_ufoT = frand(14.f, 24.f);
     m_subBanner.clear();
     if (m_perks.waveShield) m_shieldT = std::max(m_shieldT, 8.f);
-    m_armor = up(Upg::Hull) + m_perks.L(Perk::ArmorPlate);
+    m_armor = std::max(m_armor, up(Upg::Hull) + m_perks.L(Perk::ArmorPlate));   // health-pack plating carries over
+    if (hasAlly(AllyKind::Barnaby)) m_armor++;
+    if (hasSkill(SkillKind::BombPockets)) m_bombs = std::min(MAX_BOMBS, m_bombs + 1);
+    m_ads.clear(); m_adBreak = -1; m_clearTime = 2.6f;
     if (!m_demo && m_nPlayers == 2 && n >= 5) unlock(Ach::TeamPlayer);
 
     auto edgeSpot = [&]() {
@@ -196,7 +208,7 @@ void Game::startWave(int n) {
         m_phase = Phase::BossIntro;
         m_banner = m_mode == Mode::BossRush ? "BOSS " + std::to_string(n) : "WARNING";
         spawnBoss(m_mode == Mode::BossRush ? n - 1 : n / 5 - 1);
-        m_subBanner = m_boss->name + " APPROACHES";
+        m_subBanner = m_boss->name + (m_boss->grudge ? " IS BACK FOR REVENGE" : " APPROACHES");
         m_audio.play(Sfx::Warning, 90.f);
         m_audio.music(Track::Boss, 60.f);
         int rocks = m_mode == Mode::BossRush ? 0 : 2;
@@ -225,6 +237,7 @@ void Game::startWave(int n) {
         for (int i = 0; i < 2; i++) m_rocks.push_back(makeRock(4, RockKind::Normal, edgeSpot(), randDir() * frand(25, 45)));
     if (has(Mutator::MeteorShower)) m_meteorT = 22.f;
     if (has(Mutator::BulletHell)) m_ufoT = 2.5f;
+    for (; m_ambush > 0; m_ambush--) spawnUfo(false);   // Grandma Gorp's grandsons
 }
 
 std::string Game::mutatorNames() const {
@@ -280,6 +293,7 @@ void Game::onKey(sf::Keyboard::Key k) {
     bool left = k == K::Left || k == K::A, right = k == K::Right || k == K::D;
     bool ok = k == K::Enter || k == K::Space;
 
+    if (m_state == State::Title) titleCode(k);
     switch (m_state) {
         case State::Title:
             if (up) sel(m_titleSel, 8, -1);
@@ -307,6 +321,12 @@ void Game::onKey(sf::Keyboard::Key k) {
             break;
         case State::Hangar:
             hangarKey(k);
+            break;
+        case State::Chart:
+            chartKey(k);
+            break;
+        case State::Event:
+            eventKey(k);
             break;
         case State::Scores:
             if (left || right) scoreboardMode(right ? 1 : -1);
@@ -440,6 +460,16 @@ void Game::update(float dt) {
         if (wallet() >= PERKS[m_offer[0]].cost) buyPerk(0); else m_state = State::Playing;
         return;
     }
+    if (m_state == State::Chart || m_state == State::Event) {
+        m_chartT += dt;
+        m_evT += dt;
+        if (m_opt.bot) {   // test autopilot: take the first option, read the result for a moment, carry on
+            if (m_state == State::Chart && m_chartT > 1.5f) { m_chartSel = 0; chartKey(sf::Keyboard::Key::Enter); }
+            else if (m_state == State::Event && m_evPicked < 0 && m_evT > 1.5f) pickChoice(0);
+            else if (m_state == State::Event && m_evPicked >= 0 && m_evT > 2.5f) closeEvent();
+        }
+        return;
+    }
     if (m_state == State::Paused || m_state == State::LevelUp) { m_luMsgT = std::max(0.f, m_luMsgT - dt); return; }
     if (settingsOverPause()) return;
 
@@ -504,10 +534,25 @@ void Game::updatePlaying(float dt) {
             }
             addScore(bonus, focusPos(), false);
             m_audio.play(Sfx::WaveClear);
+            m_adBreak = -1;
+            m_clearTime = 2.6f;
+            m_adSkipped = false;
+            if (!m_demo && m_mode != Mode::BossRush && m_wave >= 3 && (m_opt.adBreak || (m_wave - m_lastAdBreak >= 3 && chance(0.4f)))) {
+                m_adBreak = irand(0, adKinds() - 1);
+                m_clearTime = 7.7f;   // 2.2 s of WAVE CLEAR, then the ad, which you can skip after 3 s
+                m_lastAdBreak = m_wave;
+            }
             m_bullets.erase(std::remove_if(m_bullets.begin(), m_bullets.end(), [](const Bullet& b) { return b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk; }), m_bullets.end());
         }
     }
-    if (m_phase == Phase::Clear && m_phaseT > 2.6f) startWave(m_wave + 1);
+    if (m_phase == Phase::Clear && m_adBreak >= 0 && !m_adSkipped && m_phaseT > 5.2f && (ins[0].fire || (m_nPlayers == 2 && ins[1].fire))) {
+        m_adSkipped = true;
+        m_clearTime = m_phaseT + 0.3f;
+        m_runShards += 5;
+        popup(focusPos() + sf::Vector2f{0.f, -40.f}, "THANKS FOR WATCHING! +5 SHARDS", sf::Color(150, 235, 255), 12, 1.8f);
+        m_audio.play(Sfx::Kaching, 70.f);
+    }
+    if (m_phase == Phase::Clear && m_phaseT > m_clearTime) { if (!maybeOpenChart()) startWave(m_wave + 1); }
 
     for (int p = 0; p < m_nPlayers; p++) updateShip(p, dt, ins[p]);
     if (m_ghostT > 0.f) {   // ghost wingman: flown by the autopilot, can't die, never spends bombs
@@ -525,6 +570,8 @@ void Game::updatePlaying(float dt) {
     }
     updateWorld(dt, wdt);
     collisions();
+    updateRound6(dt);
+    if (m_state != State::Playing) return;   // a detour panel opened
     updateEvolutions(dt);
     for (int p = 0; p < m_nPlayers; p++) updateTractor(p, dt);
     if (!m_demo && anyAlive() && m_antiT <= 0.f && pilotLevel() > m_levelSeen) { openLevelUp(); return; }
@@ -680,6 +727,8 @@ Input Game::botInput(int p) {
     for (auto& r : m_rocks) if (!r.dead) consider(r.pos, r.vel, r.r);
     for (auto& u : m_ufos) consider(u.pos, u.vel, 20.f);
     if (m_boss && m_boss->enter >= 1.f) consider(m_boss->pos, m_boss->vel, m_boss->r);
+    for (auto& md : m_medics) consider(md.pos, md.vel, 14.f);
+    if (m_quest == QuestKind::Ducks) for (auto& d : m_qobjs) if (!d.dead && d.kind == 5) consider(d.pos, {0.f, 0.f}, 10.f);
     for (auto& b : m_bullets)
         if ((b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk) && len(wrapDelta(s.pos, b.pos)) < 60.f) danger = true;
     if (found) {
@@ -696,6 +745,23 @@ Input Game::botInput(int p) {
             float diff = angleDiff(s.angle, angleOf(d));
             in.left = diff < -3.f; in.right = diff > 3.f; in.thrust = std::abs(diff) < 25.f;
             break;
+        }
+    }
+    // detours: fly to whatever the objective is
+    if (m_phase == Phase::Quest && !m_questDone && p != GHOST && m_quest != QuestKind::Ducks && !m_qobjs.empty()) {
+        std::optional<sf::Vector2f> goal;
+        if (m_quest == QuestKind::Planet) goal = m_qobjs[0].pos;
+        else if (m_quest == QuestKind::Rescue && m_qobjs.size() >= 2) goal = m_qobjs[0].on ? m_qobjs[1].pos : m_qobjs[0].pos;
+        else if (m_quest == QuestKind::Dojo && m_questGot < static_cast<int>(m_qobjs.size())) goal = m_qobjs[m_questGot].pos;
+        else if (m_quest == QuestKind::Mail) {
+            float bd = 1e9f;
+            for (auto& o : m_qobjs) if (!o.dead && len(o.pos - s.pos) < bd) { bd = len(o.pos - s.pos); goal = o.pos; }
+        }
+        if (goal) {
+            sf::Vector2f d = *goal - s.pos;
+            float diff = angleDiff(s.angle, angleOf(d - s.vel * 0.7f));
+            in.left = diff < -4.f; in.right = diff > 4.f;
+            in.thrust = std::abs(diff) < 35.f && (len(d) > 140.f || len(s.vel) < 110.f);
         }
     }
     in.dash = danger && s.dashCd <= 0.f;
@@ -786,6 +852,8 @@ void Game::updateShip(int p, float dt, const Input& inRaw) {
             for (auto& u : m_ufos) if (!u.dead && len(u.pos - s.pos) < R) damageUfo(u, 1.5f * sd);
             m_parts.push_back({s.pos, {0, 0}, 0.3f, 0.3f, R, 1, 0, 0, sf::Color(120, 200, 255), PType::Ring});
         }
+        if (hasSkill(SkillKind::BarrelRoll) && p != GHOST)   // BARREL ROLL skill: a ring of shots
+            for (int i = 0; i < 12; i++) spawnBullet(s.pos, s.vel * 0.3f + dir(s.angle + i * 30.f) * PHOTON_SPEED * 0.8f, BulletKind::Photon, sf::Color(255, 210, 90), PHOTON_LIFESPAN * 0.6f, 3.f);
         s.dashT = comet ? 0.42f : 0.24f;
         if (comet) { s.vel *= 1.25f; m_audio.play(Sfx::ExplodeM, 60.f, 1.4f); }
         s.dashCd = DASH_COOLDOWN * (1.f - 0.25f * up(Upg::DashCoils)) * m_perks.dashCd;
@@ -893,6 +961,8 @@ void Game::fire(int p) {
         spawnBullet(nose, inherit + dir(ang) * PHOTON_SPEED * speed, BulletKind::Photon, c, PHOTON_LIFESPAN, r);
     };
     float big = m_megaT > 0.f ? 2.f : 1.f;   // MEGA SHIP shoots chonky bullets
+    if (hasSkill(SkillKind::EchoShot) && p != GHOST && ++m_echoN % 6 == 0)   // ECHO SHOT skill
+        spawnBullet(nose, inherit + dir(s.angle) * PHOTON_SPEED * 1.15f, BulletKind::Photon, sf::Color(120, 230, 255), PHOTON_LIFESPAN, 7.f, 3.f, 3);
 
     if (m_odT > 0.f) {
         for (int i = -3; i <= 3; i++) photon(s.angle + i * 9.f, hsv(m_time * 500 + i * 30, 1, 1), 1.1f, 3.5f * big);
@@ -968,6 +1038,7 @@ void Game::fire(int p) {
 }
 
 void Game::killShip(int p) {
+    if (m_ships[p].alive) comicBurst(m_ships[p].pos, 30.f, true, "OOF!");
     Ship& s = m_ships[p];
     if (!shipVulnerable(p)) return;
     if (m_shieldT > 0.f) {
@@ -1055,6 +1126,7 @@ void Game::useBomb(int p) {
     if (m_boss) damageBoss(m_boss->maxHp * (big ? 0.16f : 0.08f), m_boss->pos);
     if (big && m_odT <= 0.f) m_meter = std::min(1.f, m_meter + 0.3f);
     shout("KABOOM!", sf::Color(255, 120, 40));
+    comicBurst(m_ships[p].pos, 90.f, true, "WHOOOOM!");
 }
 
 void Game::startOverdrive(int p) {
@@ -1187,8 +1259,10 @@ void Game::killRock(Rock& rk, sf::Vector2f from, bool quiet) {
             else if (rk.size > 1) for (int i = 0; i < 2; i++) child(rk.size - 1, RockKind::Normal, frand(70.f, 110.f) + (3 - rk.size) * 40.f);
     }
 
-    float drop = 0.035f * rk.size * (1.f + 0.35f * m_perks.L(Perk::LuckyDrops)) + (has(Mutator::Pinata) ? 0.55f : 0.f);
+    float drop = (0.035f * rk.size * (1.f + 0.35f * m_perks.L(Perk::LuckyDrops)) + (has(Mutator::Pinata) ? 0.55f : 0.f)) * m_luck;
     if (rk.kind != RockKind::Gold && chance(drop)) spawnPickup(rk.pos);
+    else if (!m_demo && rk.size >= 2 && chance(0.006f * rk.size * m_luck * (m_lives <= 1 ? 2.f : 1.f))) spawnPickup(rk.pos, PickKind::Health);
+    if (rk.size >= 3 && !quiet && chance(0.45f)) comicBurst(rk.pos, rk.r);
 }
 
 void Game::spawnUfo(bool small) {
@@ -1216,7 +1290,9 @@ void Game::damageUfo(Ufo& u, float dmg) {
     spawnShards(u.pos, u.small ? 10 : 5);
     m_audio.play(Sfx::ExplodeL, 80.f, 1.3f);
     shake(0.3f);
+    comicBurst(u.pos, 40.f, true);
     if (chance(0.6f)) spawnPickup(u.pos);
+    else if (chance(0.4f)) spawnPickup(u.pos, PickKind::Health);
 }
 
 void Game::spawnPickup(sf::Vector2f pos, std::optional<PickKind> kind) {
@@ -1233,7 +1309,7 @@ void Game::spawnPickup(sf::Vector2f pos, std::optional<PickKind> kind) {
             if (r < PICKUPS[i].weight) break;
             r -= PICKUPS[i].weight;
         }
-        p.kind = static_cast<PickKind>(i);
+        p.kind = static_cast<PickKind>(std::min(i, static_cast<int>(PickKind::Charge)));
         if (m_perks.bombDrops && chance(0.15f)) p.kind = PickKind::Bomb;
     }
     m_pickups.push_back(p);
@@ -1258,6 +1334,12 @@ void Game::collect(Pickup& p) {
         case PickKind::Bomb: m_bombs = std::min(MAX_BOMBS, m_bombs + 1); break;
         case PickKind::Life: gainLife(p.pos); break;
         case PickKind::Charge: m_meter = 1.f; break;
+        case PickKind::Health:
+            m_audio.play(Sfx::Heal, 80.f);
+            if (m_armor < 3 + up(Upg::Hull)) { m_armor++; popup(p.pos + sf::Vector2f{0, -40}, "+1 HULL PLATING", info.col, 12, 1.4f); }
+            else if (m_lives < maxLives()) gainLife(p.pos);
+            else { m_shieldT = std::max(m_shieldT, 8.f); popup(p.pos + sf::Vector2f{0, -40}, "ALL PATCHED UP: SHIELD", info.col, 12, 1.4f); }
+            break;
         default: break;
     }
     popup(p.pos + sf::Vector2f{0, -20}, info.name, info.col, 16, 1.4f);
@@ -1490,7 +1572,13 @@ void Game::spawnBoss(int cycle) {
     Boss b;
     int level = cycle / BOSS_KINDS;
     float hpMul = 1.f + level * 0.6f;
-    b.kind = m_bossOrder.size() == BOSS_KINDS ? static_cast<BossKind>(m_bossOrder[cycle % BOSS_KINDS]) : BossKind::MotherRock;
+    bool grudge = false;
+    if (m_grudge >= 0 && !m_bossOrder.empty()) {   // the one that ran away is back
+        m_bossOrder.insert(m_bossOrder.begin() + (cycle % static_cast<int>(m_bossOrder.size())), m_grudge);
+        m_grudge = -1;
+        grudge = true;
+    }
+    b.kind = !m_bossOrder.empty() ? static_cast<BossKind>(m_bossOrder[cycle % m_bossOrder.size()]) : BossKind::MotherRock;
     b.enter = 0.f;
     switch (b.kind) {
         case BossKind::MotherRock:
@@ -1523,6 +1611,7 @@ void Game::spawnBoss(int cycle) {
         default: spawnBoss3(b, hpMul); break;
     }
     if (level > 0) b.name += " MK" + std::to_string(level + 1);
+    if (grudge) { b.grudge = true; b.maxHp *= 1.2f; }
     b.hp = b.maxHp;
     m_boss = b;
 }
@@ -1548,7 +1637,18 @@ void Game::damageBoss(float dmg, sf::Vector2f at) {
         b.dieT = 0.f;
         b.beamOn = b.beamWarn = 0.f;
         b.phased = false;
-        bossDeathLine();
+        b.fleeing = !m_demo && m_mode != Mode::BossRush && !b.grudge && b.kind != BossKind::MotherRock && b.kind != BossKind::RockWorm
+                    && (m_opt.flee || chance(0.3f));
+        if (b.fleeing) {
+            static const char* RUN[] = {"THIS ISN'T OVER!", "I'LL BE BACK! WITH FRIENDS!", "TACTICAL RETREAT! TOTALLY PLANNED!", "YOU HAVEN'T SEEN THE LAST OF ME!"};
+            std::string line = RUN[irand(0, 3)];
+            if (b.kind == BossKind::Snivelton) line = "I'M TELLING MY MOTHER!!";
+            else if (b.kind == BossKind::Baron) line = "MY LAWYERS WILL BE IN TOUCH!";
+            else if (b.kind == BossKind::Zeus) line = "A TACTICAL THUNDER-RETREAT!";
+            else if (b.kind == BossKind::Saucerzilla) line = "BEEP BOOP. RAGE QUIT.";
+            else if (b.kind == BossKind::Dreadnought) line = "ALL HANDS! FULL REVERSE!";
+            bossSay(line, BossCue::Hurt);
+        } else bossDeathLine();
         m_audio.play(Sfx::BossRoar, 100.f, 1.3f);
         m_slowmo = 1.2f;
         shake(0.7f);
@@ -1565,6 +1665,34 @@ void Game::updateBoss(float dt) {
     Ship& s = nearestShip(b.pos);
     sf::Vector2f toShip = norm(s.pos - b.pos);
 
+    if (b.dying && b.fleeing) {   // beaten, but it limps off-screen to come back another day
+        b.dieT += dt;
+        if (b.dieT < 1.3f) {
+            b.vel *= std::pow(0.1f, dt);
+            b.pos += randDir() * 2.f;
+        } else {
+            b.vel += sf::Vector2f{0.f, -1100.f} * dt;
+            if (std::fmod(b.dieT, 0.04f) < dt)
+                m_parts.push_back({b.pos + sf::Vector2f{frand(-b.r, b.r) * 0.5f, b.r * 0.5f}, {frand(-40.f, 40.f), 120.f}, 0.8f, 0.8f, 26.f, 0.5f, 0, 0, sf::Color(120, 120, 130, 140), PType::Smoke});
+        }
+        if (b.dieT > 1.3f && b.dieT - dt <= 1.3f) { comicBurst(b.pos, 120.f, true, "ZOOOOM!"); m_audio.play(Sfx::Dash, 100.f, 0.5f); }
+        if (std::fmod(b.dieT, 0.15f) < dt) sparks(b.pos + randDir() * b.r * 0.6f, 6, sf::Color(255, 200, 120), 200, 0.4f);
+        b.pos += b.vel * dt;
+        if (b.pos.y < -b.r * 2.f - 160.f || b.dieT > 5.f) {
+            long pts = 2500L * std::max(1, m_wave / 5);
+            addScore(pts, {b.pos.x, 60.f}, false);
+            shout("IT GOT AWAY! IT'LL BE BACK...", sf::Color(255, 180, 80));
+            spawnPickup({std::clamp(b.pos.x, 100.f, W - 100.f), 140.f}, PickKind::Health);
+            for (int i = 0; i < 2; i++) spawnPickup(sf::Vector2f{std::clamp(b.pos.x, 100.f, W - 100.f), 160.f} + randDir() * 50.f);
+            spawnShards({std::clamp(b.pos.x, 100.f, W - 100.f), 120.f}, 20, 2);
+            m_meter = 1.f;
+            m_grudge = static_cast<int>(b.kind);
+            m_stats.bosses++;
+            m_boss.reset();
+            m_audio.music(Track::Main, 55.f);
+        }
+        return;
+    }
     if (b.dying) {
         b.dieT += dt;
         b.vel *= std::pow(0.2f, dt);
@@ -1590,7 +1718,10 @@ void Game::updateBoss(float dt) {
             m_audio.play(Sfx::Bomb);
             m_audio.play(Sfx::ExplodeL);
             addScore(pts, b.pos, false);
-            shout("BOSS OBLITERATED", sf::Color(255, 220, 0));
+            shout(b.grudge ? "GRUDGE SETTLED!" : "BOSS OBLITERATED", sf::Color(255, 220, 0));
+            comicBurst(b.pos, 160.f, true, "KA-BLOOOM!");
+            if (b.grudge) { spawnShards(b.pos, 30, 2); if (!m_demo) unlock(Ach::GrudgeMatch); }
+            spawnPickup(b.pos + sf::Vector2f{0.f, 60.f}, PickKind::Health);
             onBossKilled(b.kind);
             spawnPickup(b.pos, PickKind::Life);
             spawnShards(b.pos, 40, 2);
@@ -2262,6 +2393,7 @@ bool Game::qualifies(long score) const {
 // ======================================================================= currency + hangar
 
 void Game::spawnShards(sf::Vector2f pos, int count, int value) {
+    if (hasSkill(SkillKind::ScrapSense) && m_state == State::Playing) count += (count + 1) / 2;
     for (int i = 0; i < count; i++) {
         Shard sh;
         sh.pos = pos + randDir() * frand(0.f, 10.f);

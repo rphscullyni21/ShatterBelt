@@ -30,7 +30,7 @@ struct Rock {
 };
 
 enum class Weapon { Blaster, Spread, Rapid, Laser, Homing, Ricochet, BlackHole, Chaos, COUNT };
-enum class PickKind { Spread, Rapid, Laser, Homing, Ricochet, BlackHole, Chaos, Shield, Warp, Mega, Drones, Bomb, Life, Charge, COUNT };
+enum class PickKind { Spread, Rapid, Laser, Homing, Ricochet, BlackHole, Chaos, Shield, Warp, Mega, Drones, Bomb, Life, Charge, Health, COUNT };
 enum class BulletKind { Photon, Homing, Ricochet, Orb, Enemy, Chunk };
 
 struct Bullet {
@@ -103,6 +103,7 @@ struct SaveData {              // persists between runs
     long xp = 0;
     int wormhole = 0;   // 0 none, 1 Wormhole Drive, 2 Mk II
     unsigned bossesBeaten = 0;   // bitmask of BossKind, all runs
+    long adsClosed = 0;          // pop-up ads shot closed, all runs
 };
 
 struct RunPerks {   // bought from the level-up pop-up, reset every run
@@ -185,6 +186,31 @@ struct Boss {
     bool spoke = false;                     // intro line done
     bool dying = false;
     float dieT = 0.f;
+    bool fleeing = false;                   // beaten, but it runs away to come back later
+    bool grudge = false;                    // this is the comeback
+};
+
+// ----------------------------------------------------------------- round 6: ads, comics, detours
+
+struct AdPop {          // a pop-up ad drifting through space. Shoot the X to close it.
+    sf::Vector2f pos, vel;
+    float scale = 1.f, t = 0.f, life = 26.f, flash = 0.f;
+    int kind = 0, gen = 0;
+    bool spawned = false, dead = false;
+};
+struct Burst { sf::Vector2f pos; std::string text; sf::Color col; float life, maxLife, rot, size; };   // comic "KRAK!"
+struct Medic { sf::Vector2f pos, vel; float hp = 4.f, t = 0.f, flash = 0.f; bool dead = false; };       // boss pit crew
+
+enum class QuestKind { None, Planet, Rescue, Mail, Dojo, Ducks, COUNT };
+struct QObj { sf::Vector2f pos, vel, home; float t = 0.f, r = 14.f, a = 0.f; int kind = 0, pattern = 0; bool dead = false, on = false; };
+enum class AllyKind { Barnaby, Byte, Bertha, Fizz, COUNT };
+enum class SkillKind { BarrelRoll, ScrapSense, EchoShot, BombPockets, COUNT };
+struct EventChoice { std::string label, outcome; int effect = 0, amount = 0, cost = 0; std::string outcome2; int effect2 = 0, amount2 = 0; float p2 = 0.f; };
+struct EventView {      // one comic-book panel: who you meet, what they say, what you can do
+    std::string place, host, caption, speech;
+    int face = 0;
+    sf::Color sky;
+    std::vector<EventChoice> choices;
 };
 
 enum class Mutator {
@@ -246,8 +272,8 @@ struct Input {
 
 struct HighScore { std::string name; long score; int wave; };
 
-enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Scores, Settings, LevelUp, Controls, Guide, Replay };
-enum class Phase { Intro, Active, Clear, BossIntro };
+enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Scores, Settings, LevelUp, Controls, Guide, Replay, Chart, Event };
+enum class Phase { Intro, Active, Clear, BossIntro, Quest };
 
 struct Options {
     bool demo = false;          // autopilot from frame one
@@ -270,6 +296,13 @@ struct Options {
     bool prizeTest = false;
     std::string screen;         // testing: "settings", "achievements" or "scores"
     int padLabels = 0;          // testing: show controller labels as if a pad were used (1 PlayStation, 2 Xbox)
+    int quest = -1;             // testing: start the run with this detour (1 planet .. 5 ducks)
+    int event = -1;             // testing: the planet detour lands on this planet
+    int ad = -1;                // testing: a pop-up ad of this kind appears straight away
+    bool adBreak = false;       // testing: every wave clear has an ad break
+    bool flee = false;          // testing: beaten bosses always run away
+    int ally = -1;              // testing: start with this ally
+    bool googly = false;        // testing: googly eyes on
 };
 
 // ----------------------------------------------------------------- game
@@ -601,4 +634,82 @@ private:
     int m_hangarTab = 0, m_hangarSel = 0;
     std::string m_hangarMsg;
     float m_hangarMsgT = 0.f;
+
+    // ------------------------------------------------------------- round 6 (ads.cpp, quests.cpp)
+    std::vector<AdPop> m_ads;
+    float m_adT = 30.f;
+    int m_adBreak = -1;           // ad kind on the between-waves billboard, -1 none
+    float m_clearTime = 2.6f;     // how long this wave-clear pause lasts
+    int m_lastAdBreak = -10;
+    bool m_adSkipped = false;
+    std::vector<Burst> m_bursts;
+    float m_burstT = 0.f;
+    std::vector<Medic> m_medics;
+    float m_medicT = 20.f;
+    int m_grudge = -1;            // BossKind that ran away; it comes back at the next boss wave
+    QuestKind m_quest = QuestKind::None;
+    std::vector<QObj> m_qobjs;
+    float m_questT = 0.f, m_questDoneT = 0.f;
+    int m_questGot = 0, m_questNeed = 0, m_questPlanet = 0, m_planetsVisited = 0;
+    bool m_questDone = false;
+    std::string m_questGoal;
+    int m_lastQuest = -10;
+    std::array<int, 3> m_chartKind{}, m_chartPlanet{};
+    int m_chartSel = 0;
+    float m_chartT = 0.f;
+    EventView m_ev;
+    int m_evSel = 0, m_evPicked = -1;
+    std::string m_evResult;
+    float m_evT = 0.f;
+    unsigned m_allies = 0, m_skills = 0;
+    float m_fizzT = 40.f, m_berthaT = 1.f, m_allyLineT = 18.f;
+    float m_berthaAng = 0.f;
+    int m_echoN = 0;
+    float m_luck = 1.f;           // the Oracle's blessing: more drops this run
+    int m_ambush = 0;             // saucers waiting for you at the start of the next wave
+    unsigned m_planetsSeen = 0;
+    int m_duckSpawned = 0;
+    static int adKinds();
+    bool m_googly = false;
+    std::string m_codeBuf;
+    bool hasAlly(AllyKind a) const { return (m_allies >> static_cast<int>(a)) & 1u; }
+    bool hasSkill(SkillKind k) const { return (m_skills >> static_cast<int>(k)) & 1u; }
+    void resetRound6();
+    // ads + comic bursts + googly eyes
+    void spawnAd(sf::Vector2f pos, int gen, int kind = -1);
+    void updateAds(float dt);
+    void drawAd(sf::Vector2f c, float scale, int kind, float alpha, float t, bool flash, bool closeHover);
+    void drawAds();
+    void drawAdBreak();
+    void comicBurst(sf::Vector2f pos, float size, bool force = false, const char* word = nullptr);
+    void drawBursts();
+    void drawGoogly();
+    void titleCode(sf::Keyboard::Key k);
+    // detours: star chart, quests, comic panels, allies, skills
+    bool maybeOpenChart();
+    void openChart();
+    void drawChart();
+    void chartKey(sf::Keyboard::Key k);
+    void startQuest(QuestKind q, int planet);
+    void updateQuest(float dt);
+    void finishQuest(bool ok, const std::string& msg);
+    void drawQuestWorld();
+    void drawQuestHud();
+    void openEvent(const EventView& ev);
+    void openPlanet(int planet);
+    void drawEvent();
+    void eventKey(sf::Keyboard::Key k);
+    void pickChoice(int i);
+    std::string applyEffect(int effect, int amount);
+    void closeEvent();
+    void addAlly(int a);
+    void learnSkill(int k);
+    void updateAllies(float dt);
+    void drawAlliesWorld();
+    void drawAlliesHud();
+    void drawFace(gfx::VA& va, sf::Vector2f c, float r, int face, float t);
+    // bosses that heal and run away
+    void updateMedics(float dt);
+    void drawMedics();
+    void updateRound6(float dt);
 };
