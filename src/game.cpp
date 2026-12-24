@@ -41,6 +41,9 @@ Game::Game(const Options& opt) : m_opt(opt) {
 
     m_nPlayers = m_opt.players;
     m_mode = static_cast<Mode>(std::clamp(m_opt.mode, 0, 2));
+    // test flags that change settings for this launch (before any run starts); not saved unless the settings are
+    if (m_opt.talk >= 0) m_set.talk = m_opt.talk;
+    if (m_opt.difficulty >= 0) m_set.difficulty = m_opt.difficulty;
     loadScores();
     if (m_opt.demo) newRun(true);
     else if (m_opt.bot) newRun(false);
@@ -55,7 +58,6 @@ Game::Game(const Options& opt) : m_opt(opt) {
     }
     if (m_opt.padLabels > 0) { m_padLast = true; m_padSony = m_opt.padLabels == 1; }
     if (m_opt.googly) m_googly = true;
-    if (m_opt.talk >= 0) m_set.talk = m_opt.talk;   // test flag, not saved unless the settings are
 }
 
 void Game::run() {
@@ -127,7 +129,10 @@ void Game::newRun(bool demo) {
     clearRunEntities();
     m_slowmo = m_hitstop = 0.f;
     m_score = 0; m_nextLife = EXTRA_LIFE_EVERY;
-    m_lives = std::min(maxLives(), m_opt.lives + (m_nPlayers == 2 ? 1 : 0) + (m_mode == Mode::BossRush ? 2 : 0));
+    // lives come from the difficulty (Veteran: exactly one, even in co-op and Boss Rush)
+    int baseLives = m_opt.lives != START_LIVES ? m_opt.lives : diff().lives;
+    if (m_set.difficulty == 3 && m_opt.lives == START_LIVES) m_lives = 1;
+    else m_lives = std::min(maxLives(), baseLives + (m_nPlayers == 2 ? 1 : 0) + (m_mode == Mode::BossRush ? 2 : 0));
     if (m_opt.lives > maxLives()) m_lives = m_opt.lives;   // test flag --lives can go past the cap
     m_armor = up(Upg::Hull); m_bombs = START_BOMBS + up(Upg::BombBay);
     m_shards.clear(); m_runShards = 0; m_banked = false; m_portals.clear();
@@ -258,7 +263,7 @@ void Game::startWave(int n) {
     float speedBoost = std::min(n * 5.f, 60.f) + std::min(past * 5.f, 60.f);
     if (past > 0) m_ufoT = frand(8.f, 14.f) / (1.f + 0.06f * past);
     for (int i = 0; i < count; i++)
-        m_rocks.push_back(makeRock(3, randomRockKind(), edgeSpot(), randDir() * frand(30.f + speedBoost, 70.f + speedBoost)));
+        m_rocks.push_back(makeRock(3, randomRockKind(), edgeSpot(), randDir() * frand(30.f + speedBoost, 70.f + speedBoost) * diff().rockSpeed));
     if (has(Mutator::MegaRocks))
         for (int i = 0; i < 2; i++) m_rocks.push_back(makeRock(4, RockKind::Normal, edgeSpot(), randDir() * frand(25, 45)));
     if (has(Mutator::MeteorShower)) m_meteorT = 22.f;
@@ -323,24 +328,29 @@ void Game::onKey(sf::Keyboard::Key k) {
     if (m_state == State::Title) titleCode(k);
     switch (m_state) {
         case State::Title:
-            if (up) sel(m_titleSel, 8, -1);
-            else if (down) sel(m_titleSel, 8, 1);
+            if (up) sel(m_titleSel, 9, -1);
+            else if (down) sel(m_titleSel, 9, 1);
             else if ((left || right) && m_titleSel == 1) {
                 m_mode = static_cast<Mode>((static_cast<int>(m_mode) + (right ? 1 : 2)) % 3);
                 loadScores();
                 m_audio.play(Sfx::Select, 50.f);
             } else if ((left || right || ok) && m_titleSel == 2) { m_nPlayers = 3 - m_nPlayers; m_audio.play(Sfx::Select, 50.f); }
+            else if ((left || right || ok) && m_titleSel == 3) {
+                m_set.difficulty = (m_set.difficulty + (left ? DIFF_COUNT - 1 : 1)) % DIFF_COUNT;
+                saveSettings();
+                m_audio.play(Sfx::Select, 50.f);
+            }
             else if (k == K::Space) { m_audio.play(Sfx::Select); newRun(false); }
             else if (ok) {
                 m_audio.play(Sfx::Select);
                 switch (m_titleSel) {
                     case 0: newRun(false); break;
                     case 1: m_mode = static_cast<Mode>((static_cast<int>(m_mode) + 1) % 3); loadScores(); break;
-                    case 3: m_state = State::Hangar; m_hangarSel = 0; break;
-                    case 4: m_state = State::Scores; break;
-                    case 5: m_state = State::Achievements; break;
-                    case 6: openSettings(State::Title); break;
-                    case 7: m_window.close(); break;
+                    case 4: m_state = State::Hangar; m_hangarSel = 0; break;
+                    case 5: m_state = State::Scores; break;
+                    case 6: m_state = State::Achievements; break;
+                    case 7: openSettings(State::Title); break;
+                    case 8: m_window.close(); break;
                     default: break;
                 }
             } else if (k == K::H) { m_state = State::Hangar; m_hangarSel = 0; }
@@ -973,6 +983,7 @@ void Game::updateShip(int p, float dt, const Input& inRaw) {
 void Game::spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::Color col, float life, float r, float dmg, int pierce) {
     Bullet b;
     b.pos = pos; b.vel = vel; b.kind = kind; b.col = col; b.life = life; b.r = r; b.dmg = dmg; b.pierce = pierce;
+    if (kind == BulletKind::Enemy || kind == BulletKind::Chunk) b.vel *= diff().enemyShots;
     if (kind != BulletKind::Enemy && kind != BulletKind::Chunk) b.dmg *= m_firingGhost ? ghostPower() : m_perks.dmg * (m_godT > 0.f ? 2.f : 1.f);
     if ((kind == BulletKind::Photon || kind == BulletKind::Homing) && !m_firingGhost) {   // run perks
         if (b.pierce < 50) b.pierce += m_perks.L(Perk::PiercingRounds);
@@ -1304,7 +1315,7 @@ void Game::killRock(Rock& rk, sf::Vector2f from, bool quiet) {
 
     float drop = (0.035f * rk.size * (1.f + 0.35f * m_perks.L(Perk::LuckyDrops)) + (has(Mutator::Pinata) ? 0.55f : 0.f)) * m_luck;
     if (rk.kind != RockKind::Gold && chance(drop)) spawnPickup(rk.pos);
-    else if (!m_demo && rk.size >= 2 && chance(0.006f * rk.size * m_luck * (m_lives <= 1 ? 2.f : 1.f))) spawnPickup(rk.pos, PickKind::Health);
+    else if (!m_demo && rk.size >= 2 && chance(0.006f * rk.size * m_luck * diff().healthDrops * (m_lives <= 1 ? 2.f : 1.f))) spawnPickup(rk.pos, PickKind::Health);
     if (rk.size >= 3 && !quiet && chance(0.45f)) comicBurst(rk.pos, rk.r);
 }
 
@@ -1339,6 +1350,7 @@ void Game::damageUfo(Ufo& u, float dmg) {
 }
 
 void Game::spawnPickup(sf::Vector2f pos, std::optional<PickKind> kind) {
+    if (kind && *kind == PickKind::Health && !diff().healthPacks) return;   // VETERAN: no health packs, ever
     Pickup p;
     p.pos = pos;
     p.vel = randDir() * frand(20, 60);
@@ -1615,7 +1627,7 @@ void Game::takePrize(Prize& pr) {
 void Game::spawnBoss(int cycle) {
     Boss b;
     int level = cycle / BOSS_KINDS;
-    float hpMul = 1.f + level * 0.6f;
+    float hpMul = (1.f + level * 0.6f) * diff().bossHp;
     bool grudge = false;
     if (m_grudge >= 0 && m_grudge < BOSS_KINDS) {   // the one that ran away is back; the boss due now comes next time
         b.kind = static_cast<BossKind>(m_grudge);
@@ -2348,7 +2360,7 @@ void Game::addScore(long base, sf::Vector2f at, bool comboKill) {
     float m = static_cast<float>(comboKill ? mult : 1);
     if (m_odT > 0.f) m *= 2.f;
     if (has(Mutator::Disco)) m *= 1.5f;
-    long pts = static_cast<long>(base * m);
+    long pts = static_cast<long>(base * m * diff().score);
     m_score += pts;
     if (!m_demo) m_save.xp = std::min(SAVE_COUNTER_MAX, m_save.xp + (comboKill ? base * 2 : base / 4));   // pilot XP: kills at base value (no combo multiplier), bonuses count a little
     sf::Color c = mult >= 8 ? hsv(m_time * 400, 0.8f, 1) : mult >= 4 ? sf::Color(255, 160, 40) : mult >= 2 ? sf::Color(255, 240, 120) : sf::Color(220, 220, 220);

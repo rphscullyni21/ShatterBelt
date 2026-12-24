@@ -1316,10 +1316,12 @@ void Game::drawTitle() {
     wobble(GAME_TITLE, 104.f, 68, false, sf::Color::White);
     wobble("BLAST EVERYTHING", 180.f, 30, true, sf::Color::White);
     std::string items[] = {"START", std::string("MODE: ") + MODES[static_cast<int>(m_mode)].name,
-                           m_nPlayers == 2 ? "PLAYERS: 2 (CO-OP)" : "PLAYERS: 1", "HANGAR", "SCOREBOARD", "ACHIEVEMENTS", "SETTINGS", "QUIT"};
+                           m_nPlayers == 2 ? "PLAYERS: 2 (CO-OP)" : "PLAYERS: 1", std::string("DIFFICULTY: ") + diff().name,
+                           "HANGAR", "SCOREBOARD", "ACHIEVEMENTS", "SETTINGS", "QUIT"};
     if (m_titleSel == 1) items[1] = std::string("MODE: < ") + MODES[static_cast<int>(m_mode)].name + " >";
     if (m_titleSel == 2) items[2] = m_nPlayers == 2 ? "PLAYERS: < 2 (CO-OP) >" : "PLAYERS: < 1 >";
-    for (int i = 0; i < 8; i++) button(items[i], {W / 2, 262.f + i * 34.f}, 12, i == m_titleSel, i);
+    if (m_titleSel == 3) items[3] = std::string("DIFFICULTY: < ") + diff().name + " >";
+    for (int i = 0; i < 9; i++) button(items[i], {W / 2, 256.f + i * 32.f}, 12, i == m_titleSel, i);
     {
         std::string desc = MODES[static_cast<int>(m_mode)].desc;
         if (m_mode == Mode::Daily) {
@@ -1328,6 +1330,7 @@ void Game::drawTitle() {
             desc = "TODAY: " + mutatorNames();
             m_muts = keep;
         }
+        if (m_titleSel == 3) desc = diff().desc;
         text(desc, {W / 2, 554.f}, 8, sf::Color(255, 200, 60), 0.5f, 2.f);
     }
     {

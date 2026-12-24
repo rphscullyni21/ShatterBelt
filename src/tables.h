@@ -252,6 +252,21 @@ inline const ModeInfo MODES[] = {
     {"BOSS RUSH", "NOTHING BUT BOSSES, BACK TO BACK."},
     {"DAILY CHALLENGE", "TWO MUTATORS AT ONCE. A NEW COMBO EVERY DAY."},
 };
+// Difficulty (Settings file key "difficulty"; picked on the title screen). Medium is the game as it was.
+struct DiffInfo {
+    const char* name; const char* desc;
+    int lives;            // lives at the start of a run (solo arcade)
+    float rockSpeed, bossHp, enemyShots, healthDrops, score;
+    bool healthPacks;     // false: no health packs at all
+};
+inline const DiffInfo DIFFS[] = {
+    {"EASY", "4 LIVES (CAP 4), SLOWER ROCKS, SOFTER BOSSES, MORE HEALTH PACKS. SCORE X0.75", 4, 0.8f, 0.7f, 0.8f, 2.f, 0.75f, true},
+    {"MEDIUM", "THE STANDARD GAME. 3 LIVES.", 3, 1.f, 1.f, 1.f, 1.f, 1.f, true},
+    {"HARD", "2 LIVES, FASTER ROCKS AND SHOTS, TOUGHER BOSSES, FEWER HEALTH PACKS. SCORE X1.25", 2, 1.2f, 1.3f, 1.2f, 0.5f, 1.25f, true},
+    {"VETERAN", "ONE LIFE. NO HEALTH PACKS. EVERYTHING HITS LIKE HARD. SCORE X1.5", 1, 1.25f, 1.5f, 1.25f, 0.f, 1.5f, false},
+};
+constexpr int DIFF_COUNT = 4;
+
 struct Res { unsigned w, h; };
 inline const Res RESOLUTIONS[] = {{1280, 720}, {1600, 900}, {1920, 1080}, {2560, 1440}};
 constexpr int RES_COUNT = 4;

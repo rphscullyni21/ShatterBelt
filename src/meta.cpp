@@ -237,9 +237,9 @@ void Game::activateHit(int id, bool click) {
     auto hover = [&](int& sel, int v) {
         if (sel != v) { sel = v; m_hoverMoved = true; m_audio.play(Sfx::Select, 30.f, 1.4f); }
     };
-    if (id >= 0 && id < 8) {   // title menu
+    if (id >= 0 && id < 9) {   // title menu
         hover(m_titleSel, id);
-        if (click) onKey(id == 1 ? K::Right : K::Enter);
+        if (click) onKey(id == 1 || id == 3 ? K::Right : K::Enter);
     } else if (id >= 100 && id < 200) {
         bool was = m_hangarSel == id - 100;
         hover(m_hangarSel, id - 100);
@@ -1022,6 +1022,7 @@ void Game::loadSettings() {
             }
         }
         else if (key == "talk") m_set.talk = std::clamp(v, 0, 2);
+        else if (key == "difficulty") m_set.difficulty = std::clamp(v, 0, DIFF_COUNT - 1);
     }
     // A hand-edited file must never leave the ship unable to fly or shoot.
     auto unbound = [&](Act a) { int i = static_cast<int>(a); return m_set.keys[i] < 0 && m_set.pads[i] < 0; };
@@ -1034,7 +1035,7 @@ void Game::saveSettings() {
       << "\ncrt " << m_set.crt << "\nbloom " << m_set.bloom << "\nshake " << m_set.shake << "\nlowfx " << m_set.lowFx
       << "\nfps " << m_set.fps << "\nsteer " << m_set.steer << "\ndeadzone " << m_set.deadzone << "\nmouseaim " << m_set.mouseAim
       << "\ncolorfilter " << m_set.colorFilter << "\nflashes " << m_set.flashes << "\naberration " << m_set.aberration
-      << "\nmotionblur " << m_set.motionBlur << "\nwingman " << m_set.wingman << "\nreplay " << m_set.replay << "\ncalm " << m_set.calm << "\ntalk " << m_set.talk << '\n';
+      << "\nmotionblur " << m_set.motionBlur << "\nwingman " << m_set.wingman << "\nreplay " << m_set.replay << "\ncalm " << m_set.calm << "\ntalk " << m_set.talk << "\ndifficulty " << m_set.difficulty << '\n';
     for (int i = 0; i < ACT_COUNT; i++) f << "bind " << i << ' ' << m_set.keys[i] << ' ' << m_set.pads[i] << '\n';
     writeFileAtomic(SETTINGS_FILE, f.str());
 }

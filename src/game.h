@@ -275,6 +275,7 @@ struct Settings {
     bool flashes = true, aberration = true, motionBlur = false;
     bool calm = false;      // REDUCED FLASH MODE: far fewer, softer, less saturated lights
     int talk = 0;           // TRASH TALK: 0 filthy, 1 clean (grawlix), 2 off
+    int difficulty = 1;     // DIFFS: 0 easy, 1 medium, 2 hard, 3 veteran
     std::array<int, ACT_COUNT> keys{}, pads{};
 };
 
@@ -324,6 +325,7 @@ struct Options {
     bool googly = false;        // testing: googly eyes on
     int virus = -1;             // testing: the ship starts infected with this virus
     int talk = -1;              // testing: trash talk 0 filthy, 1 clean, 2 off
+    int difficulty = -1;        // testing: 0 easy .. 3 veteran
 };
 
 // ----------------------------------------------------------------- game
@@ -590,7 +592,8 @@ private:
     void miniBlast(sf::Vector2f pos, float radius, float dmg);
     std::array<sf::Vector2f, 3> crownOrbs(int p) const;
     int m_armor = 0;           // HULL PLATING hits left this wave
-    int maxLives() const { return MAX_LIVES + (m_nPlayers == 2 ? 1 : 0); }
+    int maxLives() const { return (m_set.difficulty == 0 ? MAX_LIVES + 1 : MAX_LIVES) + (m_nPlayers == 2 ? 1 : 0); }
+    const DiffInfo& diff() const { return DIFFS[std::clamp(m_set.difficulty, 0, DIFF_COUNT - 1)]; }
     void gainLife(sf::Vector2f at);
     float m_fxK = 1.f;         // light intensity this frame (pulled back when the screen is busy)
     float m_godT = 0.f;        // GOD MODE timer

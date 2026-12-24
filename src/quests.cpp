@@ -712,6 +712,7 @@ std::string Game::applyEffect(int effect, int amount) {
         }
         case FAmbush: m_ambush += amount; return "SAUCERS WILL BE WAITING NEXT WAVE";
         case FHealth:
+            if (!diff().healthPacks) { m_shieldT = std::max(m_shieldT, 12.f); return "VETERANS DON'T GET HEALTH PACKS. +12 SECOND SHIELD INSTEAD"; }
             for (int i = 0; i < amount; i++) spawnPickup(at + dir(i * 120.f + 30.f) * 80.f, PickKind::Health);
             return "+" + std::to_string(amount) + " HEALTH PACKS (GRAB THEM)";
         case FLuck: m_luck = 1.6f; return "LUCK UP: MORE DROPS FOR THE REST OF THE RUN";
@@ -1004,7 +1005,7 @@ void Game::updateAllies(float dt) {
             }
         }
     }
-    if (hasAlly(AllyKind::Fizz) && s.alive && m_phase == Phase::Active) {
+    if (hasAlly(AllyKind::Fizz) && s.alive && m_phase == Phase::Active && diff().healthPacks) {
         m_fizzT -= dt;
         if (m_fizzT <= 0.f) {
             m_fizzT = 40.f;

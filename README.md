@@ -103,6 +103,19 @@ Leave it alone for a few seconds and an attract-mode demo plays itself.
 | Boss Rush | Nothing but bosses, back to back, getting stronger each round. You start at the life cap and get resupplied between fights. Its own high score table. |
 | Daily Challenge | Two wave mutators stacked on every wave, and the combo changes every day (the title screen shows today's). Each day gets its own high score table. |
 
+### Difficulty
+Pick it on the title screen (DIFFICULTY, left/right). It's remembered between sessions.
+
+| Level | Lives | What changes | Score |
+|---|---|---|---|
+| Easy | 4 (cap 4) | Slower rocks and enemy shots, bosses have 30% less health, twice the health pack drops | x0.75 |
+| Medium | 3 | The standard game | x1 |
+| Hard | 2 | Rocks and enemy shots 20% faster, bosses 30% tougher, half the health pack drops | x1.25 |
+| Veteran | 1 | Like Hard and a bit more (bosses 50% tougher), and **no health packs at all** | x1.5 |
+
+On Veteran you start with one life (even in co-op or Boss Rush). You can still earn extra
+lives from score and 1UP pickups.
+
 ### Achievements
 23 achievements. Some pay out shards, and most unlock a ship skin you can't buy:
 | Achievement | How | Reward |
@@ -531,7 +544,8 @@ the autopilot, so saves and achievements count), `--screen settings|achievements
 `--screen chart` (with `--bot`, opens the star chart), `--ad N` (pop-up ad N appears at once, 0 to 17),
 `--ad-break` (every wave clear has an ad break), `--flee` (beaten bosses always run away), `--boss-hp F` (bosses start at fraction F of their health),
 `--ally N` (start with ally N: 0 Barnaby, 1 Byte, 2 Bertha, 3 Dr. Fizz), `--googly` (you'll see),
-`--virus N` (start infected with virus N, 0 to 6), `--talk N` (trash talk 0 filthy, 1 clean, 2 off).
+`--virus N` (start infected with virus N, 0 to 6), `--talk N` (trash talk 0 filthy, 1 clean, 2 off),
+`--difficulty N` (0 easy, 1 medium, 2 hard, 3 veteran).
 Every number on the command line is range-checked; a bad value is ignored.
 
 ---
