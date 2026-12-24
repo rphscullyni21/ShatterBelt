@@ -2,9 +2,8 @@
 
 ![Shatterbelt gameplay](preview.gif)
 
-**Shatterbelt** is the new version of the Asteroids-style game I made for **CS 162 (Computer Science II) at
-Clackamas Community College**. The original was Assignment 3.2, a dynamic memory and classes
-project in C++ and SFML
+**Shatterbelt** is the new version of the Asteroids-style game I made for one of my computer science classes in community college. The original was on dynamic memory and classes
+in C++ and SFML
 ([original code here](https://github.com/rphscullyni21/Computer-Science-II/tree/main/Asteroids)).
 After the class, I worked with Claude (Anthropic's AI) to turn it into a full arcade game.
 
@@ -21,14 +20,11 @@ lights show which way you're turning.
 
 It's still C++ and SFML 3, like the original.
 
-## How this was made (please read)
+## How this was made
 
-I want to be upfront about this: **I did not write most of the new version of this game by myself, and I'm not
-pretending I did.** Shatterbelt is a collaboration between me and Claude, an AI from Anthropic.
-I wrote the original Asteroids project for CS 162 on my own
+I want to be upfront about this: **A large chunk of the new version of this game was written by AI and at my direction, I'm not
+so delusional to act like I did all of it myself**. I wrote the original Asteroids project for CS 162 on my own
 ([that code is here](https://github.com/rphscullyni21/Computer-Science-II/tree/main/Asteroids)).
-Nearly all of the new code in this repo was written by Claude, with me directing it: what to
-keep from the original, what to add, the ship redesign, the rename, and what it should feel like.
 
 The point of this project was an experiment. I wanted to see how far I could close the gap
 between what my class project was and what it *could* be by working with an AI, since there's no
