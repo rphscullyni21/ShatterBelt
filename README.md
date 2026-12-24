@@ -111,10 +111,11 @@ Pick it on the title screen (DIFFICULTY, left/right). It's remembered between se
 | Easy | 4 (cap 4) | Slower rocks and enemy shots, bosses have 30% less health, twice the health pack drops | x0.75 |
 | Medium | 3 | The standard game | x1 |
 | Hard | 2 | Rocks and enemy shots 20% faster, bosses 30% tougher, half the health pack drops | x1.25 |
-| Veteran | 1 | Like Hard and a bit more (bosses 50% tougher), and **no health packs at all** | x1.5 |
+| Veteran | 1, ever | Like Hard and a bit more (bosses 50% tougher), **no health packs and no extra lives at all** | x1.5 |
 
-On Veteran you start with one life (even in co-op or Boss Rush). You can still earn extra
-lives from score and 1UP pickups.
+Veteran means one life, period (even in co-op or Boss Rush): no extra lives from score, no 1UPs
+(they turn into shields), no Extra Life or Second Wind perks. Each level sizes you up on the
+title screen too ("DO YOU WANT A SIPPY-CUP TOO, YOU WIMP?"), and Veteran's line is in red.
 
 ### Achievements
 23 achievements. Some pay out shards, and most unlock a ship skin you can't buy:

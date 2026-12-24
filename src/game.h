@@ -592,7 +592,8 @@ private:
     void miniBlast(sf::Vector2f pos, float radius, float dmg);
     std::array<sf::Vector2f, 3> crownOrbs(int p) const;
     int m_armor = 0;           // HULL PLATING hits left this wave
-    int maxLives() const { return (m_set.difficulty == 0 ? MAX_LIVES + 1 : MAX_LIVES) + (m_nPlayers == 2 ? 1 : 0); }
+    bool veteran() const { return m_set.difficulty == 3; }   // VETERAN: one life, no way to get another
+    int maxLives() const { if (veteran()) return 1; return (m_set.difficulty == 0 ? MAX_LIVES + 1 : MAX_LIVES) + (m_nPlayers == 2 ? 1 : 0); }
     const DiffInfo& diff() const { return DIFFS[std::clamp(m_set.difficulty, 0, DIFF_COUNT - 1)]; }
     void gainLife(sf::Vector2f at);
     float m_fxK = 1.f;         // light intensity this frame (pulled back when the screen is busy)

@@ -1330,8 +1330,11 @@ void Game::drawTitle() {
             desc = "TODAY: " + mutatorNames();
             m_muts = keep;
         }
-        if (m_titleSel == 3) desc = diff().desc;
-        text(desc, {W / 2, 554.f}, 8, sf::Color(255, 200, 60), 0.5f, 2.f);
+        if (m_titleSel == 3) {   // the difficulty sizes you up (Veteran's line is in red), then the actual rules
+            bool vet = m_set.difficulty == 3;
+            text(diff().taunt, {W / 2, 550.f}, vet ? 12 : 10, vet ? sf::Color(255, 60, 50) : sf::Color(255, 200, 60), 0.5f, 2.f);
+            text(diff().desc, {W / 2, 574.f}, 8, sf::Color(180, 180, 195), 0.5f, 2.f);
+        } else text(desc, {W / 2, 554.f}, 8, sf::Color(255, 200, 60), 0.5f, 2.f);
     }
     {
         gfx::VA icon{sf::PrimitiveType::Triangles};

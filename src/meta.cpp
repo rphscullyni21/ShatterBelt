@@ -391,6 +391,7 @@ bool Game::perkAvailable(int i) const {
     if (i == static_cast<int>(Perk::Wormhole)) return m_save.wormhole == 0;
     if (i == static_cast<int>(Perk::Wormhole2)) return m_save.wormhole == 1;
     if (i == static_cast<int>(Perk::ExtraLife) && m_lives >= maxLives()) return false;   // no extra-life cards at the cap
+    if (veteran() && (i == static_cast<int>(Perk::ExtraLife) || i == static_cast<int>(Perk::SecondWind))) return false;   // Veteran: one life, period
     if (i == static_cast<int>(Perk::Salvage)) return false;   // only a fallback when everything else is maxed
     return m_perks.lv[i] < pk.maxLv;   // maxed perks stop showing up
 }

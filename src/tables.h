@@ -255,15 +255,20 @@ inline const ModeInfo MODES[] = {
 // Difficulty (Settings file key "difficulty"; picked on the title screen). Medium is the game as it was.
 struct DiffInfo {
     const char* name; const char* desc;
+    const char* taunt;    // the cocky line shown under the menu when you pick it
     int lives;            // lives at the start of a run (solo arcade)
     float rockSpeed, bossHp, enemyShots, healthDrops, score;
     bool healthPacks;     // false: no health packs at all
 };
 inline const DiffInfo DIFFS[] = {
-    {"EASY", "4 LIVES (CAP 4), SLOWER ROCKS, SOFTER BOSSES, MORE HEALTH PACKS. SCORE X0.75", 4, 0.8f, 0.7f, 0.8f, 2.f, 0.75f, true},
-    {"MEDIUM", "THE STANDARD GAME. 3 LIVES.", 3, 1.f, 1.f, 1.f, 1.f, 1.f, true},
-    {"HARD", "2 LIVES, FASTER ROCKS AND SHOTS, TOUGHER BOSSES, FEWER HEALTH PACKS. SCORE X1.25", 2, 1.2f, 1.3f, 1.2f, 0.5f, 1.25f, true},
-    {"VETERAN", "ONE LIFE. NO HEALTH PACKS. EVERYTHING HITS LIKE HARD. SCORE X1.5", 1, 1.25f, 1.5f, 1.25f, 0.f, 1.5f, false},
+    {"EASY", "4 LIVES, SLOWER ROCKS, SOFTER BOSSES, DOUBLE HEALTH PACKS. SCORE X0.75",
+     "DO YOU WANT A SIPPY-CUP TOO, YOU WIMP?", 4, 0.8f, 0.7f, 0.8f, 2.f, 0.75f, true},
+    {"MEDIUM", "THE STANDARD GAME. 3 LIVES.",
+     "THE 'I HAVE FEELINGS' SETTING. ADORABLE.", 3, 1.f, 1.f, 1.f, 1.f, 1.f, true},
+    {"HARD", "2 LIVES, FASTER ROCKS AND SHOTS, TOUGHER BOSSES, HALF THE HEALTH PACKS. SCORE X1.25",
+     "OOH, TOUGH GUY. TRY NOT TO CRY ON THE KEYBOARD.", 2, 1.2f, 1.3f, 1.2f, 0.5f, 1.25f, true},
+    {"VETERAN", "1 LIFE, NO EXTRA LIVES EVER, NO HEALTH PACKS, BOSSES 50% TOUGHER. SCORE X1.5",
+     "ONE LIFE. NO HEALTH PACKS. NO EXCUSES. REAL GAMERS ONLY.", 1, 1.25f, 1.5f, 1.25f, 0.f, 1.5f, false},
 };
 constexpr int DIFF_COUNT = 4;
 

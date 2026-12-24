@@ -133,7 +133,7 @@ void Game::newRun(bool demo) {
     int baseLives = m_opt.lives != START_LIVES ? m_opt.lives : diff().lives;
     if (m_set.difficulty == 3 && m_opt.lives == START_LIVES) m_lives = 1;
     else m_lives = std::min(maxLives(), baseLives + (m_nPlayers == 2 ? 1 : 0) + (m_mode == Mode::BossRush ? 2 : 0));
-    if (m_opt.lives > maxLives()) m_lives = m_opt.lives;   // test flag --lives can go past the cap
+    if (m_opt.lives != START_LIVES && m_opt.lives > maxLives()) m_lives = m_opt.lives;   // test flag --lives can go past the cap
     m_armor = up(Upg::Hull); m_bombs = START_BOMBS + up(Upg::BombBay);
     m_shards.clear(); m_runShards = 0; m_banked = false; m_portals.clear();
     m_levelBefore = pilotLevel();
@@ -1367,6 +1367,7 @@ void Game::spawnPickup(sf::Vector2f pos, std::optional<PickKind> kind) {
         p.kind = static_cast<PickKind>(std::min(i, static_cast<int>(PickKind::Charge)));
         if (m_perks.bombDrops && chance(0.15f)) p.kind = PickKind::Bomb;
     }
+    if (veteran() && p.kind == PickKind::Life) p.kind = PickKind::Shield;   // no 1UPs on Veteran
     m_pickups.push_back(p);
 }
 
@@ -1537,7 +1538,7 @@ void Game::openLoot(LootBox& b) {
     else {
         int roll = irand(0, 99);
         k = roll < 30 ? PrizeKind::Shards : roll < 52 ? PrizeKind::Double : roll < 66 ? PrizeKind::Bombs
-          : roll < 80 ? PrizeKind::Charge : roll < 92 ? PrizeKind::Shield : PrizeKind::Life;
+          : roll < 80 ? PrizeKind::Charge : roll < 92 ? PrizeKind::Shield : veteran() ? PrizeKind::Shield : PrizeKind::Life;
     }
     Prize p;
     p.pos = b.pos;
@@ -2372,13 +2373,18 @@ void Game::addScore(long base, sf::Vector2f at, bool comboKill) {
 
     while (m_score >= m_nextLife) {
         m_nextLife += EXTRA_LIFE_EVERY;
-        gainLife(focusPos());
+        if (!veteran()) gainLife(focusPos());   // Veteran: no score lives, not even a consolation shield
     }
 }
 
 // Lives are capped (3, or 4 in co-op). Past the cap an extra life becomes a long shield instead.
 void Game::gainLife(sf::Vector2f at) {
     m_audio.play(Sfx::Life);
+    if (veteran()) {   // a 1UP or a prize on Veteran is only a short shield
+        m_shieldT = std::max(m_shieldT, 8.f);
+        popup(at + sf::Vector2f{0, -50}, "VETERANS DON'T GET EXTRA LIVES. SHIELD UP", sf::Color(255, 90, 80), 14, 1.6f);
+        return;
+    }
     if (m_lives < maxLives()) {
         m_lives++;
         popup(at + sf::Vector2f{0, -50}, "EXTRA LIFE!", sf::Color(120, 255, 80), 20, 1.6f);
