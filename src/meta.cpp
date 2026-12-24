@@ -379,7 +379,8 @@ void Game::drawLevelBar(sf::Vector2f pos, float width) {
     gfx::rect(va, pos, {width * k, 6.f}, hsv(270.f + 60.f * k, 0.6f, 1.f));
     m_scene.draw(va);
     text("PILOT LV " + std::to_string(lvl), pos + sf::Vector2f{0.f, -13.f}, 10, sf::Color(210, 170, 255), 0.f, 2.f);
-    std::string next = std::to_string(m_save.xp - lo) + " / " + std::to_string(hi - lo) + " XP";
+    // at the top level there's no "next": say so instead of an XP count that overruns the label
+    std::string next = lvl >= 99 ? "MAX LEVEL" : std::to_string(m_save.xp - lo) + " / " + std::to_string(hi - lo) + " XP";
     text(next, pos + sf::Vector2f{width, -12.f}, 8, sf::Color(140, 140, 165), 1.f, 2.f);
 }
 

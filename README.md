@@ -217,7 +217,7 @@ camera pushing in on the boss as it enters, and a name card with its own tagline
 (or View/Back on a pad) to skip it.
 
 ### Pause menu
-Esc, P or Start pauses at any time: Resume, Settings or Quit to Title.
+Esc, P or Start pauses at any time: Resume, Settings, Quit to Title or Quit Game (your shards from the run are kept either way).
 
 ### Settings
 Open from the title screen or the pause menu. Six tabs (Tab, Q/E or the pad's bumpers switch):

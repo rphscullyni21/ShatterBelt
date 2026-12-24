@@ -670,6 +670,7 @@ private:
     // high scores
     std::vector<HighScore> m_scores;
     std::string m_scoreFileName;
+    bool m_newBest = false;          // this run beat the #1 score
     bool m_typedInitials = false;    // initials came from the keyboard, so Enter submits
     bool m_adFireArmed = false;      // fire was let go during the ad break, so a press can skip
     bool m_savedMenu = false; int m_menuPlayers = 1; Mode m_menuMode = Mode::Arcade;   // menu picks kept over attract mode

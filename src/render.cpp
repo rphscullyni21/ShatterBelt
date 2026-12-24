@@ -350,8 +350,8 @@ void Game::render() {
             m_scene.draw(m_top);
             m_top.clear();
             text("PAUSED", {W / 2, H / 2 - 80}, 40, sf::Color::White, 0.5f, 3.f);
-            const char* items[] = {"RESUME", "SETTINGS", "QUIT TO TITLE"};
-            for (int i = 0; i < 3; i++) button(items[i], {W / 2, H / 2 + i * 40.f}, 14, i == m_pauseSel, 500 + i);
+            const char* items[] = {"RESUME", "SETTINGS", "QUIT TO TITLE", "QUIT GAME"};
+            for (int i = 0; i < 4; i++) button(items[i], {W / 2, H / 2 + i * 40.f}, 14, i == m_pauseSel, 500 + i);
             break;
         }
         case State::GameOver: drawGameOver(); break;
@@ -1317,7 +1317,7 @@ void Game::drawTitle() {
     wobble("BLAST EVERYTHING", 180.f, 30, true, sf::Color::White);
     std::string items[] = {"START", std::string("MODE: ") + MODES[static_cast<int>(m_mode)].name,
                            m_nPlayers == 2 ? "PLAYERS: 2 (CO-OP)" : "PLAYERS: 1", std::string("DIFFICULTY: ") + diff().name,
-                           "HANGAR", "SCOREBOARD", "ACHIEVEMENTS", "SETTINGS", "QUIT"};
+                           "HANGAR", "SCOREBOARD", "ACHIEVEMENTS", "SETTINGS", "QUIT GAME"};
     if (m_titleSel == 1) items[1] = std::string("MODE: < ") + MODES[static_cast<int>(m_mode)].name + " >";
     if (m_titleSel == 2) items[2] = m_nPlayers == 2 ? "PLAYERS: < 2 (CO-OP) >" : "PLAYERS: < 1 >";
     if (m_titleSel == 3) items[3] = std::string("DIFFICULTY: < ") + diff().name + " >";
@@ -1330,11 +1330,11 @@ void Game::drawTitle() {
             desc = "TODAY: " + mutatorNames();
             m_muts = keep;
         }
-        if (m_titleSel == 3) {   // the difficulty sizes you up (Veteran's line is in red), then the actual rules
-            bool vet = m_set.difficulty == 3;
-            text(diff().taunt, {W / 2, 550.f}, vet ? 12 : 10, vet ? sf::Color(255, 60, 50) : sf::Color(255, 200, 60), 0.5f, 2.f);
-            text(diff().desc, {W / 2, 574.f}, 8, sf::Color(180, 180, 195), 0.5f, 2.f);
-        } else text(desc, {W / 2, 554.f}, 8, sf::Color(255, 200, 60), 0.5f, 2.f);
+        // always shown: what the mode is, then the difficulty sizing you up (Veteran's in red) and its rules
+        text(desc, {W / 2, 546.f}, 8, sf::Color(255, 200, 60), 0.5f, 2.f);
+        bool vet = m_set.difficulty == 3;
+        text(diff().taunt, {W / 2, 570.f}, vet ? 12 : 10, vet ? sf::Color(255, 60, 50) : sf::Color(235, 235, 245), 0.5f, 2.f);
+        text(diff().desc, {W / 2, 592.f}, 8, sf::Color(170, 170, 190), 0.5f, 2.f);
     }
     {
         gfx::VA icon{sf::PrimitiveType::Triangles};
@@ -1394,7 +1394,9 @@ void Game::drawGameOver() {
     }
 
     if (m_entering) {
-        text("NEW HIGH SCORE!", {W / 2, 340.f}, 28, hsv(m_time * 300.f, 0.7f, 1.f), 0.5f, 3.f);
+        // only a real #1 is a NEW HIGH SCORE; anything else that makes the table is a top-10 entry
+        if (m_newBest) text("NEW HIGH SCORE!", {W / 2, 340.f}, 28, hsv(m_time * 300.f, 0.7f, 1.f), 0.5f, 3.f);
+        else text("TOP 10! YOU PLACED #" + std::to_string(m_newRank + 1), {W / 2, 340.f}, 22, sf::Color(255, 200, 60), 0.5f, 3.f);
         text("TYPE YOUR INITIALS", {W / 2, 400.f}, 12, sf::Color(255, 200, 60), 0.5f, 2.f);
         for (size_t i = 0; i < m_initials.size(); i++)
             text(std::string(1, m_initials[i]), {W / 2 - 75.f + i * 50.f, 470.f}, 28, sf::Color::White, 0.5f);

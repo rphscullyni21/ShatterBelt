@@ -430,14 +430,15 @@ void Game::onKey(sf::Keyboard::Key k) {
             break;
         }
         case State::Paused:
-            if (up) sel(m_pauseSel, 3, -1);
-            else if (down) sel(m_pauseSel, 3, 1);
+            if (up) sel(m_pauseSel, 4, -1);
+            else if (down) sel(m_pauseSel, 4, 1);
             else if (k == K::Escape || k == K::P) m_state = State::Playing;
             else if (k == K::Q) toTitle();
             else if (ok) {
                 if (m_pauseSel == 0) m_state = State::Playing;
                 else if (m_pauseSel == 1) openSettings(State::Paused);
-                else toTitle();
+                else if (m_pauseSel == 2) toTitle();
+                else { bankShards(); m_window.close(); }   // QUIT GAME: keep this run's shards, then exit
             }
             break;
         case State::GameOver:
@@ -668,10 +669,12 @@ void Game::updatePlaying(float dt) {
             m_typedInitials = false;
             m_curLetter = 'A';
             if (!m_demo && m_mode == Mode::Daily && m_score >= 10000) unlock(Ach::DailyGrind);
+            m_newBest = false;
             m_entering = !m_demo && qualifies(m_score);
             if (m_entering) {
                 m_newRank = 0;
                 while (m_newRank < static_cast<int>(m_scores.size()) && m_scores[m_newRank].score >= m_score) m_newRank++;
+                m_newBest = m_newRank == 0;
             }
         }
     }
