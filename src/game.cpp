@@ -648,7 +648,7 @@ void Game::updatePlaying(float dt) {
         m_phase = Phase::Active;
     }
     if (m_phase == Phase::Active) m_waveTime += dt;
-    if (m_phase == Phase::Clear)   // the tally screen's lines tick in with a blip each
+    if (m_phase == Phase::Clear && m_set.tally)   // the tally screen's lines tick in with a blip each
         for (float at : {0.25f, 0.5f, 0.75f, 1.f, 1.3f})
             if (m_phaseT - dt < at && m_phaseT >= at) m_audio.play(Sfx::Select, 45.f, 1.1f + at * 0.4f);
     if (m_phase == Phase::Active && !m_boss) {
@@ -672,6 +672,7 @@ void Game::updatePlaying(float dt) {
             } else m_stats.untouchable = 0;
             bonus += m_tallySpeed;
             m_tallyTotal = bonus;
+            m_subBanner = (m_tallyFlawless ? "FLAWLESS! BONUS +" : "BONUS +") + std::to_string(bonus);   // used when WAVE RESULTS is off
             if (m_mode == Mode::BossRush) {   // resupply between bosses
                 spawnPickup({W / 2 - 60.f, H / 2});
                 spawnPickup({W / 2 + 60.f, H / 2});
@@ -681,7 +682,7 @@ void Game::updatePlaying(float dt) {
             m_audio.play(Sfx::WaveClear);
             trashTalk(Talk::WaveClear);
             m_adBreak = -1;
-            m_clearTime = 2.6f;
+            m_clearTime = m_set.tally ? 2.6f : 1.6f;
             m_adSkipped = false;
             if (!m_demo && m_mode != Mode::BossRush && m_wave >= 3 && (m_opt.adBreak || (m_wave - m_lastAdBreak >= 3 && chance(0.4f)))) {
                 m_adBreak = irand(0, adKinds() - 1);

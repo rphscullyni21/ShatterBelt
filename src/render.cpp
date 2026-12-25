@@ -1047,8 +1047,8 @@ void Game::drawHud() {
     if (m_demo && std::fmod(m_time, 1.f) < 0.6f) text("DEMO - PRESS ANY KEY", {W / 2, 96.f}, 14, sf::Color(255, 140, 0), 0.5f, 2.f);
 
     // banners
-    float dur = m_phase == Phase::Clear ? 2.6f : 2.4f;
-    if (m_phase == Phase::Clear && m_phaseT < dur) drawTally(dur);
+    float dur = m_phase == Phase::Clear ? (m_set.tally ? 2.6f : 1.6f) : 2.4f;
+    if (m_phase == Phase::Clear && m_set.tally && m_phaseT < dur) drawTally(dur);
     else if (m_phase != Phase::Active && m_phase != Phase::BossIntro && m_phaseT < dur) {
         float in = std::min(1.f, m_phaseT * 4.f), out = std::min(1.f, (dur - m_phaseT) * 3.f);
         float a = 255.f * std::min(in, out);
@@ -1489,18 +1489,49 @@ void Game::drawTitle() {
     }
     text("QUIT GAME", {W / 2, rowY[8]}, m_titleSel == 8 ? 12 : 10, m_titleSel == 8 ? sf::Color(255, 110, 100) : sf::Color(170, 90, 100), 0.5f, 2.f);
 
-    {   // always shown under the box: what the mode is, the difficulty sizing you up (Veteran's in red), its rules
-        std::string desc = MODES[static_cast<int>(m_mode)].desc;
-        if (m_mode == Mode::Daily) {
-            unsigned keep = m_muts;
-            m_muts = dailyMutators();
-            desc = "TODAY: " + mutatorNames();
-            m_muts = keep;
+    {   // under the box: what the highlighted row is about, then a tip (or the difficulty's rules)
+        if (m_titleSel != m_tipSel || m_time - m_tipT > 7.f) {   // new tip when the cursor moves, or every 7 s
+            int n = static_cast<int>(std::size(TITLE_TIPS));
+            m_tip = (m_tip + 1 + irand(0, n - 2)) % n;
+            m_tipSel = m_titleSel;
+            m_tipT = m_time;
         }
-        text(desc, {W / 2, 552.f}, 8, sf::Color(110, 215, 250), 0.5f, 2.f);
         bool vet = m_set.difficulty == 3;
-        text(diff().taunt, {W / 2, 576.f}, vet ? 12 : 10, vet ? sf::Color(255, 60, 50) : sf::Color(235, 235, 245), 0.5f, 2.f);
-        text(diff().desc, {W / 2, 598.f}, 8, sf::Color(170, 170, 190), 0.5f, 2.f);
+        std::string head;
+        sf::Color headCol(110, 215, 250);
+        unsigned headSize = 10;
+        switch (m_titleSel) {
+            case 1:
+                head = MODES[static_cast<int>(m_mode)].desc;
+                if (m_mode == Mode::Daily) {
+                    unsigned keep = m_muts;
+                    m_muts = dailyMutators();
+                    head = "TODAY: " + mutatorNames();
+                    m_muts = keep;
+                }
+                break;
+            case 2: head = m_nPlayers == 2 ? "COUCH CO-OP: TWO SHIPS, ONE SHARED POOL OF LIVES" : "JUST YOU AGAINST THE BELT"; break;
+            case 0: case 3:   // the difficulty sizes you up (Veteran's in red)
+                head = diff().taunt;
+                headCol = vet ? sf::Color(255, 60, 50) : sf::Color(235, 235, 245);
+                headSize = vet ? 12 : 10;
+                break;
+            case 4: head = "SPEND SHARDS ON UPGRADES AND SHIP PAINT JOBS"; break;
+            case 5: head = "THE TOP 10 FOR EACH MODE"; break;
+            case 6: {
+                int got = std::popcount(m_save.ach), total = static_cast<int>(std::size(ACHIEVEMENTS));
+                head = std::to_string(got) + " OF " + std::to_string(total) + " UNLOCKED. SOME OF THEM UNLOCK SKINS";
+                break;
+            }
+            case 7: head = "VIDEO, SOUND, CONTROLS, GAMEPLAY OPTIONS AND THE GUIDE"; break;
+            default: head = "BACK TO THE DESKTOP. THE ROCKS WILL WAIT."; break;
+        }
+        text(head, {W / 2, 558.f}, headSize, headCol, 0.5f, 2.f);
+        if (m_titleSel == 3) text(diff().desc, {W / 2, 586.f}, 8, sf::Color(170, 170, 190), 0.5f, 2.f);
+        else {
+            float a = std::min(1.f, (m_time - m_tipT) * 4.f);
+            text(TITLE_TIPS[m_tip], {W / 2, 586.f}, 8, sf::Color(170, 165, 200, u8(255.f * a)), 0.5f, 2.f);
+        }
     }
 
     // your ship idles beside the box in its current paint job, thrusters ticking over
@@ -1513,7 +1544,7 @@ void Game::drawTitle() {
             gfx::rect(ship, {sp.x - 6.f + k * 1.5f, sp.y + 30.f + k * fl * 0.3f}, {12.f - k * 3.f, fl * 0.3f}, util::alpha(fc, 220.f - k * 45.f));
         drawShipShape(ship, ship, sp, -90.f, 30.f, sf::Color::White, 255.f, m_save.skin);
         m_scene.draw(ship);
-        text(SKINS[m_save.skin].name, {sp.x, 548.f}, 8, sf::Color(150, 145, 185), 0.5f, 2.f);
+        text(SKINS[m_save.skin].name, {sp.x, 526.f}, 8, sf::Color(150, 145, 185), 0.5f, 2.f);
     }
 
     {   // the legends and logbook take turns on one ticker line
@@ -1713,7 +1744,21 @@ void Game::drawHangar() {
         text("LEVEL " + std::to_string(lvl) + " / " + std::to_string(u.maxLevel), {980.f, 485.f}, 10, sf::Color(150, 235, 255), 0.5f);
         text(lvl >= u.maxLevel ? "FULLY UPGRADED" : "ENTER TO BUY FOR " + std::to_string(u.cost[lvl]), {980.f, 515.f}, 10, sf::Color(255, 200, 60), 0.5f);
     }
-    text("EARN SHARDS BY SMASHING ROCKS,\nSAUCERS AND BOSSES", {980.f, 590.f}, 8, sf::Color(140, 140, 165), 0.5f);
+    {   // a tip about whatever is selected, wrapped to fit the panel
+        std::string tip = m_hangarTab == 0 ? HANGAR_TIPS[m_hangarSel] : SKIN_TIPS[static_cast<int>(m_time / 6.f) % std::size(SKIN_TIPS)];
+        std::string out, line, word;
+        auto flush = [&] { if (!out.empty()) out += '\n'; out += line; line.clear(); };
+        for (size_t i = 0; i <= tip.size(); i++) {
+            if (i == tip.size() || tip[i] == ' ') {
+                if (!line.empty() && line.size() + 1 + word.size() > 30) flush();
+                if (!word.empty()) line += (line.empty() ? "" : " ") + word;
+                word.clear();
+            } else word += tip[i];
+        }
+        if (!line.empty()) flush();
+        text("TIP", {980.f, 562.f}, 8, sf::Color(250, 190, 45), 0.5f, 2.f);
+        text(out, {980.f, 604.f}, 8, sf::Color(170, 165, 200), 0.5f, 2.f);
+    }
     if (m_hangarMsgT > 0.f)
         text(m_hangarMsg, {W / 2, 670.f}, 16, util::alpha(hsv(m_time * 300.f, 0.5f, 1.f), std::min(1.f, m_hangarMsgT * 3.f) * 255.f), 0.5f, 3.f);
     else

@@ -276,6 +276,7 @@ struct Settings {
     bool calm = false;      // REDUCED FLASH MODE: far fewer, softer, less saturated lights
     int talk = 0;           // TRASH TALK: 0 filthy, 1 clean (grawlix), 2 off
     int difficulty = 1;     // DIFFS: 0 easy, 1 medium, 2 hard, 3 veteran
+    bool tally = true;      // WAVE RESULTS: the counted-up bonus screen after each wave (off = a quick banner)
     std::array<int, ACT_COUNT> keys{}, pads{};
 };
 
@@ -680,6 +681,8 @@ private:
     float m_waveTime = 0.f;
     long m_tallyBase = 0, m_tallySpeed = 0, m_tallyTotal = 0;
     bool m_tallyFlawless = false;
+    int m_tip = 0, m_tipSel = -1;   // title screen tip, rerolled when the cursor moves
+    float m_tipT = -100.f;   // m_time when the current tip appeared
     int m_contUsed = 0;          // continues bought this run
     float m_contT = 0.f;         // seconds left on the countdown
     long m_segBest = 0;          // best score before a continue (the one that goes on the scoreboard)

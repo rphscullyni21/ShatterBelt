@@ -103,7 +103,9 @@ score and your shards, and one framed menu box with an arrow cursor. START GAME 
 then the three pickers for the run (MODE, PLAYERS, DIFFICULTY: left/right to change), then
 Hangar, Scoreboard, Achievements, Settings and Quit Game. Pixel-art planets hang in the
 background, your ship idles next to the menu in its current paint job, and the Legends of the
-Belt and logbook entries take turns on a ticker along the bottom.
+Belt and logbook entries take turns on a ticker along the bottom. Under the box, a line explains whatever is
+highlighted (the mode, co-op, the difficulty's taunt and rules...), with a random tip below it
+that changes as you move around. The Hangar shows a tip for the selected upgrade too.
 
 ### Game modes
 | Mode | What it is |
@@ -291,7 +293,8 @@ but it is not a medical guarantee for people with photosensitive epilepsy.
 - Combo milestones get shouted at you (ROCK AND ROLL!, STONE COLD!, GEOLOGICAL EVENT!...).
 - Wave clear bonus, tripled if you didn't get hit, plus a speed bonus for beating par time.
   Clearing a wave brings up an arcade bonus tally (rocks smashed, wave bonus, time, no damage,
-  total) that counts up line by line. Extra life every 30,000.
+  total) that counts up line by line. Settings > Gameplay > WAVE RESULTS turns it off for a
+  quick banner instead, if you just want to keep playing. Extra life every 30,000.
 - **CONTINUE?** (Arcade mode): when your last life goes, a 10-second countdown lets you pay
   shards to keep going (250, then 500, then 1,000; three per run). You keep the wave, your
   upgrades and perks, but your score starts over. Your best stretch is what goes on the

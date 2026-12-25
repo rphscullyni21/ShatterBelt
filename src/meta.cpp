@@ -643,11 +643,11 @@ void Game::drawScoreboard() {
 
 namespace {
 enum Row { R_DISPLAY, R_RES, R_CRT, R_BLOOM, R_PARTICLES, R_FPS, R_MUSIC, R_SFX, R_BUTTONMAP, R_STEER, R_DEADZONE,
-           R_MOUSEAIM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_WINGMAN, R_REPLAY, R_CALM, R_TALK, R_BACK };
+           R_MOUSEAIM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_WINGMAN, R_REPLAY, R_CALM, R_TALK, R_TALLY, R_BACK };
 const char* ROW_NAMES[] = {"DISPLAY", "WINDOW SIZE", "CRT FILTER", "BLOOM GLOW", "PARTICLES", "SHOW FPS", "MUSIC VOLUME",
                            "SOUND VOLUME", "BUTTON MAP", "STEERING SPEED", "STICK DEADZONE", "MOUSE CROSSHAIR",
                            "COLOR BLIND FILTER", "SCREEN SHAKE", "SCREEN FLASHES", "COLOR FRINGING", "MOTION BLUR",
-                           "HOW TO PLAY", "POWER-UPS", "THE STORY", "EVOLUTIONS", "GHOST WINGMAN", "INSTANT REPLAY", "REDUCED FLASH MODE", "TRASH TALK", "BACK"};
+                           "HOW TO PLAY", "POWER-UPS", "THE STORY", "EVOLUTIONS", "GHOST WINGMAN", "INSTANT REPLAY", "REDUCED FLASH MODE", "TRASH TALK", "WAVE RESULTS", "BACK"};
 const char* ROW_TIPS[] = {"F11 ALSO TOGGLES FULLSCREEN", "ONLY USED IN WINDOWED MODE", "SCANLINES AND A CURVED-SCREEN GLOW. F2 TOGGLES",
                           "GLOW AROUND BRIGHT THINGS. TURN OFF IF THE GAME STUTTERS", "LOW = FEWER PARTICLES, FASTER ON OLD PCS",
                           "FRAMES PER SECOND IN THE CORNER", "", "", "CHANGE WHICH KEY OR CONTROLLER BUTTON DOES WHAT",
@@ -660,7 +660,8 @@ const char* ROW_TIPS[] = {"F11 ALSO TOGGLES FULLSCREEN", "ONLY USED IN WINDOWED 
                           "LOOT BOXES CAN CONTAIN A CPU SHIP THAT FIGHTS NEXT TO YOU FOR 30 SECONDS",
                           "KEEPS THE LAST 12 SECONDS SO YOU CAN WATCH AND SAVE THEM AS A GIF AFTER A RUN",
                           "FAR FEWER AND SOFTER LIGHTS, CALMER COLORS, NO STROBES. NOT A MEDICAL GUARANTEE",
-                          "HOW RUDE BOSSES, ALLIES AND DEBBIE ARE. FILTHY SWEARS, CLEAN BLEEPS THEM, OFF SHUTS THEM UP", ""};
+                          "HOW RUDE BOSSES, ALLIES AND DEBBIE ARE. FILTHY SWEARS, CLEAN BLEEPS THEM, OFF SHUTS THEM UP",
+                          "THE BONUS TALLY AFTER EACH WAVE. OFF = A QUICK BANNER AND STRAIGHT ON TO THE NEXT WAVE", ""};
 const char* TAB_NAMES[] = {"VIDEO", "AUDIO", "CONTROLS", "GAMEPLAY", "ACCESS.", "GUIDE"};
 constexpr int TAB_COUNT = 6;
 static_assert(std::size(ROW_NAMES) == R_BACK + 1 && std::size(ROW_TIPS) == R_BACK + 1, "every settings row needs a name and a tip");
@@ -671,7 +672,7 @@ std::vector<int> Game::settingRows() const {
         case 0: return {R_DISPLAY, R_RES, R_CRT, R_BLOOM, R_PARTICLES, R_FPS, R_BACK};
         case 1: return {R_MUSIC, R_SFX, R_BACK};
         case 2: return {R_BUTTONMAP, R_STEER, R_DEADZONE, R_MOUSEAIM, R_BACK};
-        case 3: return {R_TALK, R_WINGMAN, R_REPLAY, R_BACK};
+        case 3: return {R_TALK, R_TALLY, R_WINGMAN, R_REPLAY, R_BACK};
         case 4: return {R_CALM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_BACK};
         default: return {R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_BACK};
     }
@@ -707,6 +708,7 @@ std::string Game::settingValue(int row) const {
         case R_BLUR: return onoff(m_set.motionBlur);
         case R_WINGMAN: return onoff(m_set.wingman);
         case R_REPLAY: return onoff(m_set.replay);
+        case R_TALLY: return onoff(m_set.tally);
         case R_TALK: return m_set.talk == 0 ? "FILTHY" : m_set.talk == 1 ? "CLEAN #@$%!" : "OFF";
         case R_BUTTONMAP: case R_HOWTO: case R_POWERUPS: case R_STORY: case R_EVOS: return "OPEN >";
         default: return "";
@@ -763,6 +765,7 @@ void Game::settingsKey(sf::Keyboard::Key k) {
         case R_BLUR: m_set.motionBlur = !m_set.motionBlur; break;
         case R_WINGMAN: m_set.wingman = !m_set.wingman; break;
         case R_REPLAY: m_set.replay = !m_set.replay; break;
+        case R_TALLY: m_set.tally = !m_set.tally; break;
         case R_TALK: step(m_set.talk, 0, 2, 1); break;
         case R_BUTTONMAP:
             if (!ok && !right) return;
@@ -1032,6 +1035,7 @@ void Game::loadSettings() {
             }
         }
         else if (key == "talk") m_set.talk = std::clamp(v, 0, 2);
+        else if (key == "tally") m_set.tally = v != 0;
         else if (key == "difficulty") m_set.difficulty = std::clamp(v, 0, DIFF_COUNT - 1);
     }
     // A hand-edited file must never leave the ship unable to fly or shoot.
@@ -1045,7 +1049,7 @@ void Game::saveSettings() {
       << "\ncrt " << m_set.crt << "\nbloom " << m_set.bloom << "\nshake " << m_set.shake << "\nlowfx " << m_set.lowFx
       << "\nfps " << m_set.fps << "\nsteer " << m_set.steer << "\ndeadzone " << m_set.deadzone << "\nmouseaim " << m_set.mouseAim
       << "\ncolorfilter " << m_set.colorFilter << "\nflashes " << m_set.flashes << "\naberration " << m_set.aberration
-      << "\nmotionblur " << m_set.motionBlur << "\nwingman " << m_set.wingman << "\nreplay " << m_set.replay << "\ncalm " << m_set.calm << "\ntalk " << m_set.talk << "\ndifficulty " << m_set.difficulty << '\n';
+      << "\nmotionblur " << m_set.motionBlur << "\nwingman " << m_set.wingman << "\nreplay " << m_set.replay << "\ncalm " << m_set.calm << "\ntalk " << m_set.talk << "\ntally " << m_set.tally << "\ndifficulty " << m_set.difficulty << '\n';
     for (int i = 0; i < ACT_COUNT; i++) f << "bind " << i << ' ' << m_set.keys[i] << ' ' << m_set.pads[i] << '\n';
     writeFileAtomic(SETTINGS_FILE, f.str());
 }
