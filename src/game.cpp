@@ -179,6 +179,26 @@ void Game::clearRunEntities() {
     m_virusT = 0.f; m_virus = -1; m_viruses.clear();
 }
 
+void Game::confirmKey(sf::Keyboard::Key k) {
+    using K = sf::Keyboard::Key;
+    bool yes = k == K::Y || ((k == K::Enter || k == K::Space) && m_confirmSel == 0);
+    bool no = k == K::N || k == K::Escape || k == K::Backspace || ((k == K::Enter || k == K::Space) && m_confirmSel == 1);
+    if (k == K::Left || k == K::Right || k == K::A || k == K::D || k == K::Up || k == K::Down) {
+        m_confirmSel = 1 - m_confirmSel;
+        m_audio.play(Sfx::Select, 45.f, 1.2f);
+        return;
+    }
+    if (no) { m_confirm = 0; m_audio.play(Sfx::Select, 50.f); return; }
+    if (!yes) return;
+    int what = m_confirm;
+    m_confirm = 0;
+    if (what == 3) { m_audio.play(Sfx::Select); toTitle(); }
+    else {   // to the desktop; a run in progress keeps its shards
+        if (m_state == State::Playing || m_state == State::Paused) bankShards();
+        m_window.close();
+    }
+}
+
 void Game::skipAd() {
     if (m_phase != Phase::Clear || m_adBreak < 0 || m_adSkipped || m_phaseT < AD_SKIP_AT) return;
     m_adSkipped = true;
@@ -325,6 +345,7 @@ void Game::onKey(sf::Keyboard::Key k) {
     bool left = k == K::Left || k == K::A, right = k == K::Right || k == K::D;
     bool ok = k == K::Enter || k == K::Space;
 
+    if (m_confirm) { confirmKey(k); return; }   // the quit pop-up takes every key while it's up
     if (m_state == State::Title) titleCode(k);
     switch (m_state) {
         case State::Title:
@@ -350,11 +371,11 @@ void Game::onKey(sf::Keyboard::Key k) {
                     case 5: m_state = State::Scores; break;
                     case 6: m_state = State::Achievements; break;
                     case 7: openSettings(State::Title); break;
-                    case 8: m_window.close(); break;
+                    case 8: askConfirm(1); break;
                     default: break;
                 }
             } else if (k == K::H) { m_state = State::Hangar; m_hangarSel = 0; }
-            else if (k == K::Escape) m_window.close();
+            else if (k == K::Escape) askConfirm(1);
             break;
         case State::Hangar:
             hangarKey(k);
@@ -433,12 +454,12 @@ void Game::onKey(sf::Keyboard::Key k) {
             if (up) sel(m_pauseSel, 4, -1);
             else if (down) sel(m_pauseSel, 4, 1);
             else if (k == K::Escape || k == K::P) m_state = State::Playing;
-            else if (k == K::Q) toTitle();
+            else if (k == K::Q) askConfirm(3);
             else if (ok) {
                 if (m_pauseSel == 0) m_state = State::Playing;
                 else if (m_pauseSel == 1) openSettings(State::Paused);
-                else if (m_pauseSel == 2) toTitle();
-                else { bankShards(); m_window.close(); }   // QUIT GAME: keep this run's shards, then exit
+                else if (m_pauseSel == 2) askConfirm(3);
+                else askConfirm(2);
             }
             break;
         case State::GameOver:

@@ -670,6 +670,11 @@ private:
     // high scores
     std::vector<HighScore> m_scores;
     std::string m_scoreFileName;
+    // "are you sure?" pop-up for quitting: 0 none, 1 desktop (title), 2 desktop (pause), 3 main menu (pause)
+    int m_confirm = 0, m_confirmSel = 1;   // 0 YES, 1 NO (NO is the safe default)
+    void askConfirm(int what) { m_confirm = what; m_confirmSel = 1; m_audio.play(Sfx::Warning, 35.f, 1.6f); }
+    void confirmKey(sf::Keyboard::Key k);
+    void drawConfirm();
     bool m_newBest = false;          // this run beat the #1 score
     bool m_typedInitials = false;    // initials came from the keyboard, so Enter submits
     bool m_adFireArmed = false;      // fire was let go during the ad break, so a press can skip

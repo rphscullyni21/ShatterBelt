@@ -367,6 +367,7 @@ void Game::render() {
         case State::Settings: drawSettings(); break;
     }
     drawToast();
+    drawConfirm();   // the quit pop-up sits over everything
     if (m_set.fps) text(std::to_string(static_cast<int>(m_fps + 0.5f)) + " FPS", {W - 8.f, H - 10.f}, 8, sf::Color(120, 255, 120), 1.f, 2.f);
     m_scene.display();
 

@@ -222,6 +222,7 @@ void Game::onMouse(sf::Vector2i pixel, bool click) {
     // hover change, and the edges of each item are a dead zone, so small wobbles do nothing.
     if (!click && len(p - m_hoverAnchor) < 18.f) return;
     for (const auto& h : m_hits) {
+        if (m_confirm && h.id != 520 && h.id != 521) continue;   // only the pop-up's buttons while it's up
         sf::FloatRect r = h.r;
         if (!click) { r.position.y += 6.f; r.size.y -= 12.f; }
         if (!r.contains(p)) continue;
@@ -234,6 +235,13 @@ void Game::onMouse(sf::Vector2i pixel, bool click) {
 
 void Game::activateHit(int id, bool click) {
     using K = sf::Keyboard::Key;
+    if (m_confirm) {
+        if (id == 520 || id == 521) {
+            if (m_confirmSel != id - 520) { m_confirmSel = id - 520; m_hoverMoved = true; m_audio.play(Sfx::Select, 30.f, 1.4f); }
+            if (click) confirmKey(K::Enter);
+        }
+        return;
+    }
     auto hover = [&](int& sel, int v) {
         if (sel != v) { sel = v; m_hoverMoved = true; m_audio.play(Sfx::Select, 30.f, 1.4f); }
     };
@@ -1040,6 +1048,25 @@ void Game::saveSettings() {
       << "\nmotionblur " << m_set.motionBlur << "\nwingman " << m_set.wingman << "\nreplay " << m_set.replay << "\ncalm " << m_set.calm << "\ntalk " << m_set.talk << "\ndifficulty " << m_set.difficulty << '\n';
     for (int i = 0; i < ACT_COUNT; i++) f << "bind " << i << ' ' << m_set.keys[i] << ' ' << m_set.pads[i] << '\n';
     writeFileAtomic(SETTINGS_FILE, f.str());
+}
+
+// ======================================================================= quit pop-up
+
+void Game::drawConfirm() {
+    if (!m_confirm) return;
+    const char* q = m_confirm == 1 ? "ARE YOU SURE YOU WANT TO QUIT\nAND RETURN TO THE DESKTOP?"
+                  : m_confirm == 2 ? "QUIT THE GAME AND RETURN TO\nTHE DESKTOP? YOUR SHARDS ARE KEPT."
+                                   : "QUIT THIS RUN AND GO BACK TO\nTHE MAIN MENU? YOUR SHARDS ARE KEPT.";
+    gfx::VA va{sf::PrimitiveType::Triangles};
+    gfx::rect(va, {0.f, 0.f}, {W, H}, sf::Color(0, 0, 0, 170));
+    const float bw = 620.f, bh = 220.f, bx = W / 2 - bw / 2, by = H / 2 - bh / 2;
+    gfx::rect(va, {bx - 4.f, by - 4.f}, {bw + 8.f, bh + 8.f}, sf::Color(150, 60, 20));
+    gfx::rect(va, {bx, by}, {bw, bh}, sf::Color(14, 12, 24));
+    m_scene.draw(va);
+    text(m_confirm == 3 ? "QUIT TO MAIN MENU" : "QUIT GAME", {W / 2, by + 34.f}, 16, sf::Color(255, 140, 0), 0.5f, 2.f);
+    text(q, {W / 2, by + 92.f}, 11, sf::Color(225, 225, 235), 0.5f, 2.f);
+    button("YES", {W / 2 - 110.f, by + 168.f}, 14, m_confirmSel == 0, 520);
+    button("NO", {W / 2 + 110.f, by + 168.f}, 14, m_confirmSel == 1, 521);
 }
 
 // ======================================================================= safe file io
