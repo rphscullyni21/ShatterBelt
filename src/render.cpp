@@ -987,9 +987,15 @@ void Game::drawHud() {
 
     // ---- text
     const sf::Color dim(150, 150, 170);
-    text("SCORE", {24.f, 24.f}, 10, dim, 0.f, 2.f);
-    text(std::to_string(m_score), {24.f, 50.f}, 24, sf::Color::White, 0.f, 3.f);
+    // arcade-style score: a blinking 1UP, and the score padded with dim leading zeros
     long hi = std::max(m_score, m_scores.empty() ? 0L : m_scores.front().score);
+    if (m_demo || std::fmod(m_time, 1.f) < 0.65f) text(m_nPlayers == 2 ? "1UP+2UP" : "1UP", {24.f, 24.f}, 10, sf::Color(235, 80, 70), 0.f, 2.f);
+    {
+        std::string digits = std::to_string(std::max(0L, m_score));
+        size_t pad = digits.size() < 7 ? 7 - digits.size() : 0;
+        if (pad) text(std::string(pad, '0'), {24.f, 50.f}, 24, sf::Color(70, 66, 96), 0.f, 3.f);
+        text(digits, {24.f + 24.f * pad, 50.f}, 24, sf::Color::White, 0.f, 3.f);
+    }
     text("HI " + std::to_string(hi), {24.f, 76.f}, 10, sf::Color(255, 200, 60), 0.f, 2.f);
     if (!m_demo) {
         gfx::VA icon{sf::PrimitiveType::Triangles};
