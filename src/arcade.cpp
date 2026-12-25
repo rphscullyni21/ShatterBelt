@@ -33,7 +33,7 @@ sf::Vector2f chalPath(int g, float s) {
 }  // namespace
 
 bool Game::challengeWave(int n) const {
-    return m_mode == Mode::Arcade && !m_demo && (n % 5 == 3 || m_opt.challenge);
+    return m_mode == Mode::Arcade && !m_demo && !versus() && (n % 5 == 3 || m_opt.challenge);
 }
 
 void Game::startChallenge() {

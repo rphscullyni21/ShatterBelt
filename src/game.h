@@ -41,6 +41,7 @@ struct Bullet {
     sf::Color col = sf::Color::Yellow;
     BulletKind kind = BulletKind::Photon;
     int pierce = 0;
+    int owner = -1;               // player who fired it (versus: photons hit the other ship)
     bool dead = false;
     const void* last = nullptr;   // the last thing a piercing shot hit, so it only hits it once
 };
@@ -328,6 +329,7 @@ struct Options {
     int ally = -1;              // testing: start with this ally
     bool googly = false;        // testing: googly eyes on
     bool challenge = false;     // testing: every Arcade wave is a challenge stage
+    bool versus = false;        // testing: 2-player versus (with --players 2)
     bool warp = false;          // testing: every Arcade wave hides a warp hole
     int virus = -1;             // testing: the ship starts infected with this virus
     int talk = -1;              // testing: trash talk 0 filthy, 1 clean, 2 off
@@ -706,6 +708,13 @@ private:
     float m_chalT = 0.f;
     std::vector<WarpHole> m_warpHoles;
     int m_warpsUsed = 0;
+    // 2-player VERSUS (the PLAYERS picker: 1, 2 CO-OP, 2 VERSUS): own lives and scores, shoot each other
+    bool m_versus = false, m_menuVersus = false;
+    int m_vsLives[2] = {3, 3}, m_vsKills[2] = {0, 0}, m_vsWinner = -1;
+    long m_vsScore[2] = {0, 0};
+    int m_firingPlayer = -1, m_scorer = 0;
+    bool versus() const { return m_versus && m_nPlayers == 2 && !m_demo; }
+    void drawVersusHud();
     bool challengeWave(int n) const;
     void startChallenge();
     void takeWarp();

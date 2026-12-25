@@ -88,6 +88,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(a, "--googly")) opt.googly = true;
         else if (!std::strcmp(a, "--dump-themes")) { const char* d = next(); return *d && dumpBossThemes(d) ? 0 : 1; }
         else if (!std::strcmp(a, "--challenge")) opt.challenge = true;
+        else if (!std::strcmp(a, "--versus")) opt.versus = true;
         else if (!std::strcmp(a, "--warp")) opt.warp = true;
         else if (!std::strcmp(a, "--difficulty")) opt.difficulty = argInt(next(), 0, DIFF_COUNT - 1, -1);
         else if (!std::strcmp(a, "--shot-every")) opt.shotEvery = argFloat(next(), 0.1f, 3600.f, 2.f);

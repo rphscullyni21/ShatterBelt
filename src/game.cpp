@@ -40,6 +40,7 @@ Game::Game(const Options& opt) : m_opt(opt) {
     updateLetterbox();
 
     m_nPlayers = m_opt.players;
+    m_versus = m_opt.versus;
     m_mode = static_cast<Mode>(std::clamp(m_opt.mode, 0, 2));
     // test flags that change settings for this launch (before any run starts); not saved unless the settings are
     if (m_opt.talk >= 0) m_set.talk = m_opt.talk;
@@ -97,8 +98,8 @@ void Game::run() {
 void Game::newRun(bool demo) {
     m_demo = demo;
     if (demo && !m_opt.demo) {   // attract mode is always solo arcade; the menu picks come back on the title
-        if (!m_savedMenu) { m_menuPlayers = m_nPlayers; m_menuMode = m_mode; m_savedMenu = true; }
-        m_nPlayers = 1; m_mode = Mode::Arcade;
+        if (!m_savedMenu) { m_menuPlayers = m_nPlayers; m_menuMode = m_mode; m_menuVersus = m_versus; m_savedMenu = true; }
+        m_nPlayers = 1; m_mode = Mode::Arcade; m_versus = false;
     }
     if (m_mode == Mode::Daily) util::rng().seed(static_cast<unsigned>(todayDate()));   // same opening for everyone today
     else util::rng().seed(std::random_device{}());
@@ -130,11 +131,15 @@ void Game::newRun(bool demo) {
     m_slowmo = m_hitstop = 0.f;
     m_score = 0; m_nextLife = EXTRA_LIFE_EVERY;
     m_contUsed = 0; m_segBest = 0; m_warpsUsed = 0;
+    if (m_versus && m_nPlayers == 2) m_mode = Mode::Arcade;   // versus is its own thing: rocks and saucers, no bosses
+    m_vsLives[0] = m_vsLives[1] = std::max(1, diff().lives);
+    m_vsKills[0] = m_vsKills[1] = 0; m_vsScore[0] = m_vsScore[1] = 0; m_vsWinner = -1;
     // lives come from the difficulty (Veteran: exactly one, even in co-op and Boss Rush)
     int baseLives = m_opt.lives != START_LIVES ? m_opt.lives : diff().lives;
     if (m_set.difficulty == 3 && m_opt.lives == START_LIVES) m_lives = 1;
     else m_lives = std::min(maxLives(), baseLives + (m_nPlayers == 2 ? 1 : 0) + (m_mode == Mode::BossRush ? 2 : 0));
     if (m_opt.lives != START_LIVES && m_opt.lives > maxLives()) m_lives = m_opt.lives;   // test flag --lives can go past the cap
+    if (versus()) m_lives = m_vsLives[0] + m_vsLives[1];
     m_armor = up(Upg::Hull); m_bombs = START_BOMBS + up(Upg::BombBay);
     m_shards.clear(); m_runShards = 0; m_banked = false; m_portals.clear();
     m_levelBefore = pilotLevel();
@@ -212,7 +217,7 @@ void Game::skipAd() {
 
 void Game::toTitle() {
     if (m_state == State::Playing || m_state == State::Paused) bankShards();
-    if (m_demo && m_savedMenu) { m_nPlayers = m_menuPlayers; m_mode = m_menuMode; m_savedMenu = false; loadScores(); }
+    if (m_demo && m_savedMenu) { m_nPlayers = m_menuPlayers; m_mode = m_menuMode; m_versus = m_menuVersus; m_savedMenu = false; loadScores(); }
     m_shards.clear();
     m_state = State::Title;
     m_stateT = 0.f;
@@ -260,7 +265,7 @@ void Game::startWave(int n) {
 
     if (m_mode == Mode::Daily) m_muts = dailyMutators();
 
-    bool bossWave = m_mode == Mode::BossRush || n % 5 == 0;
+    bool bossWave = (m_mode == Mode::BossRush || n % 5 == 0) && !versus();
     if (bossWave) {
         m_phase = Phase::BossIntro;
         m_banner = m_mode == Mode::BossRush ? "BOSS " + std::to_string(n) : "WARNING";
@@ -305,7 +310,7 @@ void Game::startWave(int n) {
     for (; m_ambush > 0; m_ambush--) spawnUfo(false);   // Grandma Gorp's grandsons
     // now and then one big rock hides a warp hole (never right before a boss: nothing to skip)
     int nextBoss = (n / 5 + 1) * 5;
-    if (m_mode == Mode::Arcade && !m_demo && n >= 2 && nextBoss - n >= 2 && m_warpsUsed < 2 && !m_rocks.empty() && (m_opt.warp || chance(0.2f)))
+    if (m_mode == Mode::Arcade && !m_demo && !versus() && n >= 2 && nextBoss - n >= 2 && m_warpsUsed < 2 && !m_rocks.empty() && (m_opt.warp || chance(0.2f)))
         m_rocks[irand(0, static_cast<int>(m_rocks.size()) - 1)].warp = true;
 }
 
@@ -373,7 +378,13 @@ void Game::onKey(sf::Keyboard::Key k) {
                 m_mode = static_cast<Mode>((static_cast<int>(m_mode) + (right ? 1 : 2)) % 3);
                 loadScores();
                 m_audio.play(Sfx::Select, 50.f);
-            } else if ((left || right || ok) && m_titleSel == 2) { m_nPlayers = 3 - m_nPlayers; m_audio.play(Sfx::Select, 50.f); }
+            } else if ((left || right || ok) && m_titleSel == 2) {   // 1 -> 2 CO-OP -> 2 VERSUS
+                int c = m_nPlayers == 1 ? 0 : m_versus ? 2 : 1;
+                c = (c + (left ? 2 : 1)) % 3;
+                m_nPlayers = c == 0 ? 1 : 2;
+                m_versus = c == 2;
+                m_audio.play(Sfx::Select, 50.f);
+            }
             else if ((left || right || ok) && m_titleSel == 3) {
                 m_set.difficulty = (m_set.difficulty + (left ? DIFF_COUNT - 1 : 1)) % DIFF_COUNT;
                 saveSettings();
@@ -532,7 +543,7 @@ void Game::gameOver() {
     m_curLetter = 'A';
     if (!m_demo && m_mode == Mode::Daily && m_score >= 10000) unlock(Ach::DailyGrind);
     m_newBest = false;
-    m_entering = !m_demo && qualifies(m_score);
+    m_entering = !m_demo && !versus() && qualifies(m_score);
     if (m_entering) {
         m_newRank = 0;
         while (m_newRank < static_cast<int>(m_scores.size()) && m_scores[m_newRank].score >= m_score) m_newRank++;
@@ -543,7 +554,7 @@ void Game::gameOver() {
 // Arcade-style continues: Arcade mode only (Boss Rush and the Daily stay one-shot), never on
 // Veteran, not in the attract demo, at most 3 per run, and only if you can pay.
 bool Game::canContinue() const {
-    return !m_demo && !veteran() && m_mode == Mode::Arcade && m_contUsed < 3 && wallet() >= continueCost();
+    return !m_demo && !versus() && !veteran() && m_mode == Mode::Arcade && m_contUsed < 3 && wallet() >= continueCost();
 }
 
 void Game::acceptContinue() {
@@ -747,7 +758,7 @@ void Game::updatePlaying(float dt) {
     if (m_state != State::Playing) return;   // a detour panel opened
     updateEvolutions(dt);
     for (int p = 0; p < m_nPlayers; p++) updateTractor(p, dt);
-    if (!m_demo && anyAlive() && m_antiT <= 0.f && pilotLevel() > m_levelSeen) { openLevelUp(); return; }
+    if (!m_demo && !versus() && anyAlive() && m_antiT <= 0.f && pilotLevel() > m_levelSeen) { openLevelUp(); return; }
 
     // ---- timers
     if (m_weaponT > 0.f && (m_weaponT -= dt) <= 0.f) { m_weapon = Weapon::Blaster; popup(focusPos(), "POWER DOWN", sf::Color(160, 160, 160), 12); }
@@ -772,7 +783,10 @@ void Game::updatePlaying(float dt) {
     m_audio.setLoop(Sfx::Ufo, saucer, m_warpT > 0.f ? 0.6f : 1.f);
     m_audio.setLoop(Sfx::Laser, m_ships[0].laserOn || m_ships[1].laserOn, m_odT > 0 ? 1.3f : 1.f);
 
-    if (m_opt.endAfter > 0.f && m_stateT > m_opt.endAfter && m_lives > 0) {   // test hook
+    if (m_opt.endAfter > 0.f && m_stateT > m_opt.endAfter && versus() && m_vsLives[1] > 0) {   // test hook: player 2 is out
+        m_vsLives[1] = 0; m_ships[1].alive = false; m_ships[1].respawnT = 0.f;
+    }
+    if (m_opt.endAfter > 0.f && m_stateT > m_opt.endAfter && m_lives > 0 && !versus()) {   // test hook
         m_lives = 0;
         for (int p = 0; p < m_nPlayers; p++) { m_ships[p].alive = false; m_ships[p].respawnT = 0.f; }
     }
@@ -780,11 +794,19 @@ void Game::updatePlaying(float dt) {
     for (int p = 0; p < m_nPlayers; p++) alive += m_ships[p].alive;
     for (int p = 0; p < m_nPlayers; p++) {
         Ship& sp = m_ships[p];
-        if (!sp.alive && sp.respawnT <= 0.f && m_lives > alive) { respawnShip(p); alive++; }
+        if (!sp.alive && sp.respawnT <= 0.f && (versus() ? m_vsLives[p] > 0 : m_lives > alive)) { respawnShip(p); alive++; }
     }
     bool waiting = false;
     for (int p = 0; p < m_nPlayers; p++) if (!m_ships[p].alive && m_ships[p].respawnT > 0.f) waiting = true;
-    if (alive == 0 && !waiting) {
+    if (versus()) {   // the first pilot out of lives (and done exploding) loses
+        for (int p = 0; p < 2; p++)
+            if (m_vsLives[p] <= 0 && !m_ships[p].alive && m_ships[p].respawnT <= 0.f) {
+                m_vsWinner = 1 - p;
+                m_audio.play(Sfx::Life, 100.f, 0.8f);
+                gameOver();
+                return;
+            }
+    } else if (alive == 0 && !waiting) {
         if (canContinue()) { m_state = State::Continue; m_stateT = 0.f; m_contT = 10.f; m_audio.play(Sfx::Warning, 60.f, 0.8f); }
         else gameOver();
     }
@@ -1097,6 +1119,7 @@ void Game::updateShip(int p, float dt, const Input& inRaw) {
 void Game::spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::Color col, float life, float r, float dmg, int pierce) {
     Bullet b;
     b.pos = pos; b.vel = vel; b.kind = kind; b.col = col; b.life = life; b.r = r; b.dmg = dmg; b.pierce = pierce;
+    b.owner = m_firingPlayer;
     if (kind == BulletKind::Enemy || kind == BulletKind::Chunk) b.vel *= diff().enemyShots;
     if (kind != BulletKind::Enemy && kind != BulletKind::Chunk) b.dmg *= m_firingGhost ? ghostPower() : m_perks.dmg * (m_godT > 0.f ? 2.f : 1.f);
     if ((kind == BulletKind::Photon || kind == BulletKind::Homing) && !m_firingGhost) {   // run perks
@@ -1108,6 +1131,8 @@ void Game::spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::
 }
 
 void Game::fire(int p) {
+    struct Owner { int& who; Owner(int& w, int v) : who(w) { who = v; } ~Owner() { who = -1; } } owner(m_firingPlayer, p < 2 ? p : -1);
+    if (p < 2) m_scorer = p;
     Ship& s = m_ships[p];
     if (p != GHOST) m_lastShotT = m_time;
     if (infected(VirusKind::Jammed, p) && chance(0.3f)) {   // JAMMED.SYS: click... nothing
@@ -1244,7 +1269,8 @@ void Game::killShip(int p) {
     s.alive = false;
     s.explodeR = s.r;
     s.respawnT = 2.0f;
-    m_lives--;
+    if (versus()) { m_vsLives[p] = std::max(0, m_vsLives[p] - 1); m_lives = m_vsLives[0] + m_vsLives[1]; }
+    else m_lives--;
     trashTalk(Talk::PlayerDied);
     m_tookDamage = true;
     m_combo = 0; m_comboT = 0.f;
@@ -2361,6 +2387,22 @@ void Game::collisions() {
             }
             continue;
         }
+        if (b.owner >= 0) m_scorer = b.owner;
+        if (versus() && b.owner >= 0 && b.owner < 2) {   // VERSUS: your shots hurt the other pilot
+            int q = 1 - b.owner;
+            Ship& s = m_ships[q];
+            if (s.alive && len2(b.pos - s.pos) < (s.r + b.r) * (s.r + b.r) && s.invuln <= 0.f) {
+                b.dead = true;
+                bool was = s.alive;
+                killShip(q);
+                if (was && !s.alive) {
+                    m_vsKills[b.owner]++;
+                    m_vsScore[b.owner] += 2500;
+                    popup(s.pos + sf::Vector2f{0.f, -36.f}, b.owner == 0 ? "P1 GOT P2! +2500" : "P2 GOT P1! +2500", sf::Color(255, 120, 90), 16, 1.6f);
+                }
+                continue;
+            }
+        }
         auto hitOnce = [&](sf::Vector2f normal) {
             if (b.kind == BulletKind::Orb) { b.life = 0.f; b.vel *= 0.f; return; }
             if (b.kind == BulletKind::Ricochet && b.pierce > 0) {
@@ -2483,6 +2525,7 @@ void Game::addScore(long base, sf::Vector2f at, bool comboKill) {
     if (m_odT > 0.f) m *= 2.f;
     if (has(Mutator::Disco)) m *= 1.5f;
     long pts = static_cast<long>(base * m * diff().score);
+    if (versus()) m_vsScore[std::clamp(m_scorer, 0, 1)] += pts;
     m_score += pts;
     if (!m_demo) m_save.xp = std::min(SAVE_COUNTER_MAX, m_save.xp + (comboKill ? base * 2 : base / 4));   // pilot XP: kills at base value (no combo multiplier), bonuses count a little
     sf::Color c = mult >= 8 ? hsv(m_time * 400, 0.8f, 1) : mult >= 4 ? sf::Color(255, 160, 40) : mult >= 2 ? sf::Color(255, 240, 120) : sf::Color(220, 220, 220);
@@ -2492,7 +2535,7 @@ void Game::addScore(long base, sf::Vector2f at, bool comboKill) {
         for (const auto& sh : SHOUTS)
             if (m_combo == sh.combo) shout(sh.text, sf::Color(255, 200, 40));
 
-    while (m_score >= m_nextLife) {
+    while (m_score >= m_nextLife && !versus()) {
         m_nextLife += EXTRA_LIFE_EVERY;
         if (!veteran()) gainLife(focusPos());   // Veteran: no score lives, not even a consolation shield
     }

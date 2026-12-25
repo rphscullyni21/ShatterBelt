@@ -161,7 +161,7 @@ void Game::updateRound6(float dt) {
 // ======================================================================= star chart
 
 bool Game::maybeOpenChart() {
-    if (m_demo || m_mode == Mode::BossRush || !anyAlive()) return false;
+    if (m_demo || versus() || m_mode == Mode::BossRush || !anyAlive()) return false;
     bool due = m_wave == 2 || (m_wave - m_lastQuest >= 3 && chance(0.45f));
     if (!due) return false;
     openChart();

@@ -943,7 +943,7 @@ void Game::drawWorld() {
 
 void Game::drawHud() {
     // ---- shapes first
-    for (int i = 0; i < std::min(m_lives, 10); i++) drawShipShape(m_top, m_top, {32.f + i * 26.f, 102.f}, -90.f, 8.f, sf::Color::White, 255.f);
+    for (int i = 0; i < (versus() ? 0 : std::min(m_lives, 10)); i++) drawShipShape(m_top, m_top, {32.f + i * 26.f, 102.f}, -90.f, 8.f, sf::Color::White, 255.f);
     for (int i = 0; i < m_armor; i++) {   // HULL PLATING armor pips after the lives
         sf::Vector2f c{32.f + std::min(m_lives, 10) * 26.f + 8.f + i * 18.f, 102.f};
         gfx::poly(m_top, c, {{0.f, -1.f}, {0.9f, -0.5f}, {0.9f, 0.4f}, {0.f, 1.f}, {-0.9f, 0.4f}, {-0.9f, -0.5f}}, 0.f, 7.f, sf::Color(255, 190, 90), sf::Color(200, 120, 40));
@@ -987,16 +987,17 @@ void Game::drawHud() {
 
     // ---- text
     const sf::Color dim(150, 150, 170);
+    if (versus()) drawVersusHud();
     // arcade-style score: a blinking 1UP, and the score padded with dim leading zeros
     long hi = std::max(m_score, m_scores.empty() ? 0L : m_scores.front().score);
-    if (m_demo || std::fmod(m_time, 1.f) < 0.65f) text(m_nPlayers == 2 ? "1UP+2UP" : "1UP", {24.f, 24.f}, 10, sf::Color(235, 80, 70), 0.f, 2.f);
-    {
+    if (!versus() && (m_demo || std::fmod(m_time, 1.f) < 0.65f)) text(m_nPlayers == 2 ? "1UP+2UP" : "1UP", {24.f, 24.f}, 10, sf::Color(235, 80, 70), 0.f, 2.f);
+    if (!versus()) {
         std::string digits = std::to_string(std::max(0L, m_score));
         size_t pad = digits.size() < 7 ? 7 - digits.size() : 0;
         if (pad) text(std::string(pad, '0'), {24.f, 50.f}, 24, sf::Color(70, 66, 96), 0.f, 3.f);
         text(digits, {24.f + 24.f * pad, 50.f}, 24, sf::Color::White, 0.f, 3.f);
     }
-    text("HI " + std::to_string(hi), {24.f, 76.f}, 10, sf::Color(255, 200, 60), 0.f, 2.f);
+    if (!versus()) text("HI " + std::to_string(hi), {24.f, 76.f}, 10, sf::Color(255, 200, 60), 0.f, 2.f);
     if (!m_demo) {
         gfx::VA icon{sf::PrimitiveType::Triangles};
         gfx::poly(icon, {30.f, 152.f}, {{1.f, 0.f}, {0.f, 0.6f}, {-1.f, 0.f}, {0.f, -0.6f}}, 90.f, 7.f, sf::Color(120, 230, 255), sf::Color::White);
@@ -1475,7 +1476,7 @@ void Game::drawTitle() {
     text("START GAME", {W / 2, rowY[0]}, m_titleSel == 0 ? 22 : 18,
          m_titleSel == 0 ? (blink ? sf::Color(255, 210, 70) : sf::Color(255, 150, 40)) : sf::Color(200, 170, 90), 0.5f, 3.f);
     const char* labels[3] = {"MODE", "PLAYERS", "DIFFICULTY"};
-    std::string vals[3] = {MODES[static_cast<int>(m_mode)].name, m_nPlayers == 2 ? "2 CO-OP" : "1", diff().name};
+    std::string vals[3] = {m_versus && m_nPlayers == 2 ? "VERSUS" : MODES[static_cast<int>(m_mode)].name, m_nPlayers == 2 ? (m_versus ? "2 VERSUS" : "2 CO-OP") : "1", diff().name};
     sf::Color valCol[3] = {sf::Color(110, 215, 250), sf::Color(120, 230, 130), diffColor(m_set.difficulty)};
     for (int i = 0; i < 3; i++) {
         bool s = m_titleSel == i + 1;
@@ -1510,7 +1511,7 @@ void Game::drawTitle() {
                     m_muts = keep;
                 }
                 break;
-            case 2: head = m_nPlayers == 2 ? "COUCH CO-OP: TWO SHIPS, ONE SHARED POOL OF LIVES" : "JUST YOU AGAINST THE BELT"; break;
+            case 2: head = m_nPlayers == 1 ? "JUST YOU AGAINST THE BELT" : m_versus ? "VERSUS: SHOOT ROCKS FOR POINTS, SHOOT YOUR FRIEND FOR FUN. LAST PILOT FLYING WINS" : "COUCH CO-OP: TWO SHIPS, ONE SHARED POOL OF LIVES"; break;
             case 0: case 3:   // the difficulty sizes you up (Veteran's in red)
                 head = diff().taunt;
                 headCol = vet ? sf::Color(255, 60, 50) : sf::Color(235, 235, 245);
@@ -1585,6 +1586,19 @@ void Game::drawGameOver() {
     if (m_stateT < 0.3f) return;
 
     float pop = std::max(0.f, 0.6f - m_stateT) * 60.f;
+    if (m_vsWinner >= 0) {   // versus result
+        text(m_vsWinner == 0 ? "PLAYER 1 WINS!" : "PLAYER 2 WINS!", {W / 2 + frand(-pop, pop), 150.f}, 48, m_vsWinner == 0 ? sf::Color(255, 200, 60) : sf::Color(110, 215, 250), 0.5f, 4.f);
+        char vb[160];
+        std::snprintf(vb, sizeof vb, "P1  %ld PTS  %d KILLS        P2  %ld PTS  %d KILLS", m_vsScore[0], m_vsKills[0], m_vsScore[1], m_vsKills[1]);
+        text(vb, {W / 2, 230.f}, 12, sf::Color::White, 0.5f, 2.f);
+        text(m_vsScore[m_vsWinner] >= m_vsScore[1 - m_vsWinner] ? "AND MORE POINTS TOO. TOTAL DOMINATION." : "FEWER POINTS, BUT STILL BREATHING. THAT'S WHAT COUNTS.", {W / 2, 262.f}, 10, sf::Color(200, 200, 220), 0.5f, 2.f);
+        if (m_stateT > 0.8f) {
+            button("Y  REMATCH", {W / 2 - 160.f, 350.f}, 16, m_goSel == 0, 600);
+            button("N  TITLE", {W / 2 + 160.f, 350.f}, 16, m_goSel == 1, 601);
+            if (!m_replay.empty()) button("R  WATCH REPLAY", {W / 2, 396.f}, 12, m_goSel == 2, 602);
+        }
+        return;
+    }
     text("Game Over!", {W / 2 + frand(-pop, pop), 150.f}, 56, sf::Color::Red, 0.5f, 4.f);   // the original line, kept
     char buf[128];
     std::snprintf(buf, sizeof buf, "SCORE %ld", m_score);
@@ -1824,4 +1838,18 @@ void Game::drawTally(float dur) {
         bool blink = std::fmod(m_time, 0.5f) < 0.3f;
         text("TOTAL  +" + fmt(count(1.3f, m_tallyTotal)), {W / 2, y + 16.f}, 20, util::alpha(blink ? sf::Color(255, 210, 70) : sf::Color(255, 150, 40), a), 0.5f, 3.f);
     }
+}
+
+// VERSUS: each pilot's score and lives in their own corner (P1 left, P2 right), and the kill tally.
+void Game::drawVersusHud() {
+    const sf::Color c1(255, 200, 60), c2(110, 215, 250);
+    text("P1", {24.f, 24.f}, 10, c1, 0.f, 2.f);
+    text(std::to_string(m_vsScore[0]), {24.f, 50.f}, 22, sf::Color::White, 0.f, 3.f);
+    text("P2", {W - 24.f, 160.f}, 10, c2, 1.f, 2.f);
+    text(std::to_string(m_vsScore[1]), {W - 24.f, 186.f}, 22, sf::Color::White, 1.f, 3.f);
+    gfx::VA va{sf::PrimitiveType::Triangles};
+    for (int i = 0; i < m_vsLives[0]; i++) drawShipShape(va, va, {32.f + i * 26.f, 80.f}, -90.f, 8.f, sf::Color::White, 255.f, m_save.skin);
+    for (int i = 0; i < m_vsLives[1]; i++) drawShipShape(va, va, {W - 32.f - i * 26.f, 214.f}, -90.f, 8.f, sf::Color::White, 255.f, m_save.skin2);
+    m_scene.draw(va);
+    text("KILLS  " + std::to_string(m_vsKills[0]) + " - " + std::to_string(m_vsKills[1]), {W / 2, 80.f}, 10, sf::Color(255, 120, 90), 0.5f, 2.f);
 }

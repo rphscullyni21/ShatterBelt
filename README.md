@@ -484,6 +484,23 @@ the same arena, so it stays an asteroids game:
 **Skills** also last the run: Barrel Roll (dashing sprays a ring of shots), Scrap Sense (+50%
 shards), Echo Shot (every 6th shot is a big piercing bolt) and Bomb Pockets (+1 bomb every wave).
 
+### Arcade extras: challenge stages, warp holes, versus
+- **Challenge stages** (Arcade, waves 3, 8, 13 and so on): no rocks, just 40 target drones
+  swooping through in five formations. They don't shoot and can't hurt you. 100 points a hit,
+  +1,000 for a whole formation, and hitting all 40 is a PERFECT: +10,000 and 60 shards.
+- **Warp holes** (Arcade): sometimes one big rock hides a warp hole. It glitters a little if you
+  look closely. Break it and fly into the swirl within 8 seconds to skip up to 3 waves (it never
+  skips a boss; it drops you at the boss's door) and collect 120 shards and 1,500 points per wave skipped.
+  At most two per run.
+- **2-player VERSUS** (PLAYERS on the title: 1, 2 CO-OP, 2 VERSUS): both pilots fly the same
+  rock field with their own lives and scores, and your shots hit the other ship (+2,500 a kill).
+  No bosses, detours, level-up pauses or continues. The last pilot flying wins; Y is a rematch.
+- **Boss themes**: every boss has its own chiptune theme, composed in code from a key, scale,
+  tempo, chord loop, instruments and drum feel picked to suit it (the Baron gets a pompous
+  march, the Starwhale something slow and sad, the Flying Dutchman a ghostly sea shanty).
+- **Bestiary**: a second tab on the Achievements screen (left/right). Every boss you've beaten
+  gets an entry with a jokey bit of lore; the rest stay as question marks.
+
 ### Bosses that heal and bosses that run away
 - Once a boss is below about two thirds of its health, it now and then calls its **PIT CREW**: a
   little medic drone flies in with a battery. If it reaches the boss, the boss gets 12% of its
@@ -565,7 +582,9 @@ the autopilot, so saves and achievements count), `--screen settings|achievements
 `--ad-break` (every wave clear has an ad break), `--flee` (beaten bosses always run away), `--boss-hp F` (bosses start at fraction F of their health),
 `--ally N` (start with ally N: 0 Barnaby, 1 Byte, 2 Bertha, 3 Dr. Fizz), `--googly` (you'll see),
 `--virus N` (start infected with virus N, 0 to 6), `--talk N` (trash talk 0 filthy, 1 clean, 2 off),
-`--difficulty N` (0 easy, 1 medium, 2 hard, 3 veteran).
+`--difficulty N` (0 easy, 1 medium, 2 hard, 3 veteran), `--challenge` (every Arcade wave is a challenge
+stage), `--warp` (every Arcade wave hides a warp hole; with `--bot` the autopilot takes it),
+`--players 2 --versus` (versus mode), `--dump-themes DIR` (writes all 17 boss themes to WAV files and quits).
 Every number on the command line is range-checked; a bad value is ignored.
 
 ---
