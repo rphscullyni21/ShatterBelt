@@ -129,6 +129,7 @@ void Game::newRun(bool demo) {
     clearRunEntities();
     m_slowmo = m_hitstop = 0.f;
     m_score = 0; m_nextLife = EXTRA_LIFE_EVERY;
+    m_contUsed = 0; m_segBest = 0;
     // lives come from the difficulty (Veteran: exactly one, even in co-op and Boss Rush)
     int baseLives = m_opt.lives != START_LIVES ? m_opt.lives : diff().lives;
     if (m_set.difficulty == 3 && m_opt.lives == START_LIVES) m_lives = 1;
@@ -230,6 +231,8 @@ void Game::startWave(int n) {
     m_wave = n;
     m_phaseT = 0.f;
     m_tookDamage = false;
+    m_waveRocks = 0;
+    m_waveTime = 0.f;
     m_muts = 0;
     m_meteorT = 0.f;
     m_ufoT = frand(14.f, 24.f);
@@ -383,6 +386,9 @@ void Game::onKey(sf::Keyboard::Key k) {
         case State::Chart:
             chartKey(k);
             break;
+        case State::Continue:
+            continueKey(k);
+            break;
         case State::Event:
             eventKey(k);
             break;
@@ -491,6 +497,65 @@ void Game::onKey(sf::Keyboard::Key k) {
     }
 }
 
+// Out of lives. A continued run puts its best stretch on the scoreboard, not the score since the last continue.
+void Game::gameOver() {
+    m_score = std::max(m_score, m_segBest);
+    m_state = State::GameOver;
+    m_stateT = 0.f;
+    bankShards();
+    clearRunEntities();
+    std::erase_if(m_bullets, [](const Bullet& b) { return b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk; });
+    m_audio.setLoop(Sfx::Laser, false);
+    m_audio.setLoop(Sfx::Ufo, false);
+    m_audio.music(Track::Main, 30.f);
+    m_audio.setMusicPitch(1.f);
+    m_initials.clear();
+    m_typedInitials = false;
+    m_curLetter = 'A';
+    if (!m_demo && m_mode == Mode::Daily && m_score >= 10000) unlock(Ach::DailyGrind);
+    m_newBest = false;
+    m_entering = !m_demo && qualifies(m_score);
+    if (m_entering) {
+        m_newRank = 0;
+        while (m_newRank < static_cast<int>(m_scores.size()) && m_scores[m_newRank].score >= m_score) m_newRank++;
+        m_newBest = m_newRank == 0;
+    }
+}
+
+// Arcade-style continues: Arcade mode only (Boss Rush and the Daily stay one-shot), never on
+// Veteran, not in the attract demo, at most 3 per run, and only if you can pay.
+bool Game::canContinue() const {
+    return !m_demo && !veteran() && m_mode == Mode::Arcade && m_contUsed < 3 && wallet() >= continueCost();
+}
+
+void Game::acceptContinue() {
+    spendShards(continueCost());
+    writeSave();   // the price sticks even if the window is closed mid-run
+    m_contUsed++;
+    m_segBest = std::max(m_segBest, m_score);
+    m_score = 0;
+    m_nextLife = EXTRA_LIFE_EVERY;
+    m_lives = std::min(diff().lives, maxLives());
+    for (int p = 0; p < m_nPlayers; p++) { respawnShip(p); m_ships[p].invuln = 4.f; }
+    std::erase_if(m_bullets, [](const Bullet& b) { return b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk; });
+    m_state = State::Playing;
+    m_stateT = 0.f;
+    m_audio.play(Sfx::Life);
+    popup(focusPos() + sf::Vector2f{0.f, -50.f}, "CONTINUE! SCORE RESET", sf::Color(255, 210, 70), 16, 2.5f);
+}
+
+void Game::continueKey(sf::Keyboard::Key k) {
+    using K = sf::Keyboard::Key;
+    if (m_stateT < 0.6f) return;   // a held fire key from the death doesn't count
+    if (k == K::Enter || k == K::Y) acceptContinue();
+    else if (k == K::Escape || k == K::N || k == K::Backspace) gameOver();
+    else {   // anything else hurries the count along, like mashing a cabinet button
+        m_contT = std::floor(m_contT - 0.001f);
+        m_audio.play(Sfx::Select, 40.f, 0.8f);
+        if (m_contT <= 0.f) gameOver();
+    }
+}
+
 void Game::update(float dt) {
     m_time += dt;
     m_stateT += dt;
@@ -519,6 +584,13 @@ void Game::update(float dt) {
     if (m_state == State::LevelUp) m_luT += dt;
     if (m_state == State::LevelUp && m_opt.bot && m_luT > 1.5f) {   // test autopilot: buy the first card if it can, else skip
         if (wallet() >= PERKS[m_offer[0]].cost) buyPerk(0); else m_state = State::Playing;
+        return;
+    }
+    if (m_state == State::Continue) {
+        float before = m_contT;
+        m_contT -= dt;
+        if (std::floor(before) != std::floor(m_contT) && m_contT > 0.f) m_audio.play(Sfx::Select, 50.f, 0.6f);
+        if (m_contT <= 0.f) gameOver();
         return;
     }
     if (m_state == State::Chart || m_state == State::Event) {
@@ -575,6 +647,10 @@ void Game::updatePlaying(float dt) {
         if (m_phase == Phase::BossIntro) m_audio.play(Sfx::BossRoar);
         m_phase = Phase::Active;
     }
+    if (m_phase == Phase::Active) m_waveTime += dt;
+    if (m_phase == Phase::Clear)   // the tally screen's lines tick in with a blip each
+        for (float at : {0.25f, 0.5f, 0.75f, 1.f, 1.3f})
+            if (m_phaseT - dt < at && m_phaseT >= at) m_audio.play(Sfx::Select, 45.f, 1.1f + at * 0.4f);
     if (m_phase == Phase::Active && !m_boss) {
         bool beamBusy = false;   // a rock swinging in the tractor beam still counts: it splits when it lands
         for (const auto& tr : m_tractor) beamBusy |= tr.active;
@@ -584,12 +660,18 @@ void Game::updatePlaying(float dt) {
             m_phaseT = 0.f;
             long bonus = 250L * m_wave;
             m_banner = "WAVE CLEAR!";
-            m_subBanner = "BONUS +" + std::to_string(bonus);
+            m_subBanner.clear();   // the tally screen shows the breakdown instead
+            m_tallyBase = bonus;
+            m_tallyFlawless = !m_tookDamage;
+            // speed bonus: beat par (longer on later waves) and every second under it pays
+            float par = 40.f + 4.f * std::min(m_wave, 15);
+            m_tallySpeed = m_mode == Mode::BossRush ? 0L : static_cast<long>(std::max(0.f, par - m_waveTime)) * 10L * std::min(m_wave, 10);
             if (!m_tookDamage) {
                 bonus *= 3;
-                m_subBanner = "FLAWLESS! BONUS +" + std::to_string(bonus);
                 if (!m_demo && ++m_stats.untouchable >= 5) unlock(Ach::Untouchable);
             } else m_stats.untouchable = 0;
+            bonus += m_tallySpeed;
+            m_tallyTotal = bonus;
             if (m_mode == Mode::BossRush) {   // resupply between bosses
                 spawnPickup({W / 2 - 60.f, H / 2});
                 spawnPickup({W / 2 + 60.f, H / 2});
@@ -676,28 +758,8 @@ void Game::updatePlaying(float dt) {
     bool waiting = false;
     for (int p = 0; p < m_nPlayers; p++) if (!m_ships[p].alive && m_ships[p].respawnT > 0.f) waiting = true;
     if (alive == 0 && !waiting) {
-        {
-            m_state = State::GameOver;
-            m_stateT = 0.f;
-            bankShards();
-            clearRunEntities();
-            std::erase_if(m_bullets, [](const Bullet& b) { return b.kind == BulletKind::Enemy || b.kind == BulletKind::Chunk; });
-            m_audio.setLoop(Sfx::Laser, false);
-            m_audio.setLoop(Sfx::Ufo, false);
-            m_audio.music(Track::Main, 30.f);
-            m_audio.setMusicPitch(1.f);
-            m_initials.clear();
-            m_typedInitials = false;
-            m_curLetter = 'A';
-            if (!m_demo && m_mode == Mode::Daily && m_score >= 10000) unlock(Ach::DailyGrind);
-            m_newBest = false;
-            m_entering = !m_demo && qualifies(m_score);
-            if (m_entering) {
-                m_newRank = 0;
-                while (m_newRank < static_cast<int>(m_scores.size()) && m_scores[m_newRank].score >= m_score) m_newRank++;
-                m_newBest = m_newRank == 0;
-            }
-        }
+        if (canContinue()) { m_state = State::Continue; m_stateT = 0.f; m_contT = 10.f; m_audio.play(Sfx::Warning, 60.f, 0.8f); }
+        else gameOver();
     }
 }
 
@@ -1271,6 +1333,7 @@ void Game::damageRock(Rock& rk, float dmg, sf::Vector2f from) {
 }
 
 void Game::killRock(Rock& rk, sf::Vector2f from, bool quiet) {
+    m_waveRocks++;
     if (rk.dead) return;
     rk.dead = true;
     m_kills++;

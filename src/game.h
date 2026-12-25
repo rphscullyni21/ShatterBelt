@@ -291,7 +291,7 @@ struct Input {
 
 struct HighScore { std::string name; long score; int wave; };
 
-enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Scores, Settings, LevelUp, Controls, Guide, Replay, Chart, Event };
+enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Scores, Settings, LevelUp, Controls, Guide, Replay, Chart, Event, Continue };
 enum class Phase { Intro, Active, Clear, BossIntro, Quest };
 
 struct Options {
@@ -674,6 +674,22 @@ private:
     int m_confirm = 0, m_confirmSel = 1;   // 0 YES, 1 NO (NO is the safe default)
     void askConfirm(int what) { m_confirm = what; m_confirmSel = 1; m_audio.play(Sfx::Warning, 35.f, 1.6f); }
     void confirmKey(sf::Keyboard::Key k);
+    // arcade CONTINUE? countdown: pay shards to keep the run going, score starts over
+    // end-of-wave tally, counted up on screen like an old arcade bonus screen
+    int m_waveRocks = 0;
+    float m_waveTime = 0.f;
+    long m_tallyBase = 0, m_tallySpeed = 0, m_tallyTotal = 0;
+    bool m_tallyFlawless = false;
+    int m_contUsed = 0;          // continues bought this run
+    float m_contT = 0.f;         // seconds left on the countdown
+    long m_segBest = 0;          // best score before a continue (the one that goes on the scoreboard)
+    long continueCost() const { return 250L << std::min(m_contUsed, 4); }
+    bool canContinue() const;
+    void continueKey(sf::Keyboard::Key k);
+    void acceptContinue();
+    void gameOver();
+    void drawContinue();
+    void drawTally(float dur);
     void drawConfirm();
     bool m_newBest = false;          // this run beat the #1 score
     bool m_typedInitials = false;    // initials came from the keyboard, so Enter submits

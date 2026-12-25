@@ -1060,13 +1060,22 @@ void Game::drawConfirm() {
     gfx::VA va{sf::PrimitiveType::Triangles};
     gfx::rect(va, {0.f, 0.f}, {W, H}, sf::Color(0, 0, 0, 170));
     const float bw = 620.f, bh = 220.f, bx = W / 2 - bw / 2, by = H / 2 - bh / 2;
-    gfx::rect(va, {bx - 4.f, by - 4.f}, {bw + 8.f, bh + 8.f}, sf::Color(150, 60, 20));
-    gfx::rect(va, {bx, by}, {bw, bh}, sf::Color(14, 12, 24));
+    gfx::pixelFrame(va, {bx, by}, {bw, bh}, sf::Color(190, 70, 40), sf::Color(14, 10, 28));
+    float bob = std::floor(std::sin(m_time * 6.f) * 2.f + 2.f) * 2.f;
+    for (int i = 0; i < 2; i++) {   // YES / NO, with the same arrow cursor as the menus
+        sf::Vector2f c{W / 2 + (i == 0 ? -110.f : 110.f), by + 168.f};
+        if (m_confirmSel == i) {
+            gfx::rect(va, {c.x - 80.f, c.y - 18.f}, {160.f, 36.f}, sf::Color(60, 36, 120, 220));
+            gfx::pixelArrow(va, {c.x - 44.f + bob, c.y}, 3.f, 1, sf::Color(250, 190, 45));
+            gfx::pixelArrow(va, {c.x + 44.f - bob, c.y}, 3.f, -1, sf::Color(250, 190, 45));
+        }
+        hit(sf::FloatRect({c.x - 80.f, c.y - 18.f}, {160.f, 36.f}), 520 + i);
+    }
     m_scene.draw(va);
-    text(m_confirm == 3 ? "QUIT TO MAIN MENU" : "QUIT GAME", {W / 2, by + 34.f}, 16, sf::Color(255, 140, 0), 0.5f, 2.f);
+    text(m_confirm == 3 ? "QUIT TO MAIN MENU" : "QUIT GAME", {W / 2, by + 34.f}, 16, sf::Color(250, 190, 45), 0.5f, 2.f);
     text(q, {W / 2, by + 92.f}, 11, sf::Color(225, 225, 235), 0.5f, 2.f);
-    button("YES", {W / 2 - 110.f, by + 168.f}, 14, m_confirmSel == 0, 520);
-    button("NO", {W / 2 + 110.f, by + 168.f}, 14, m_confirmSel == 1, 521);
+    text("YES", {W / 2 - 110.f, by + 168.f}, m_confirmSel == 0 ? 16 : 14, m_confirmSel == 0 ? sf::Color(255, 110, 100) : sf::Color(170, 165, 200), 0.5f, 2.f);
+    text("NO", {W / 2 + 110.f, by + 168.f}, m_confirmSel == 1 ? 16 : 14, m_confirmSel == 1 ? sf::Color::White : sf::Color(170, 165, 200), 0.5f, 2.f);
 }
 
 // ======================================================================= safe file io

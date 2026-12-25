@@ -84,4 +84,30 @@ inline void polyOutline(VA& va, sf::Vector2f c, const std::vector<sf::Vector2f>&
     for (size_t i = 0; i < pts.size(); i++) line(va, tf(pts[i]), tf(pts[(i + 1) % pts.size()]), thick, col);
 }
 
+// Pixel frame: a dark panel with a bevelled border and notched corners, like an old console menu box.
+inline void pixelFrame(gfx::VA& va, sf::Vector2f p, sf::Vector2f s, sf::Color edge, sf::Color fill) {
+    const float b = 4.f;
+    rect(va, {p.x + b, p.y + b}, {s.x - 2 * b, s.y - 2 * b}, fill);
+    rect(va, {p.x + b * 2, p.y}, {s.x - b * 4, b}, edge);                 // top
+    rect(va, {p.x + b * 2, p.y + s.y - b}, {s.x - b * 4, b}, edge);       // bottom
+    rect(va, {p.x, p.y + b * 2}, {b, s.y - b * 4}, edge);                 // left
+    rect(va, {p.x + s.x - b, p.y + b * 2}, {b, s.y - b * 4}, edge);       // right
+    for (sf::Vector2f k : {sf::Vector2f{p.x + b, p.y + b}, {p.x + s.x - 2 * b, p.y + b},
+                           {p.x + b, p.y + s.y - 2 * b}, {p.x + s.x - 2 * b, p.y + s.y - 2 * b}})
+        rect(va, k, {b, b}, edge);                                         // the stepped corners
+    sf::Color hi = util::mix(edge, sf::Color::White, 0.25f), lo = util::mix(edge, sf::Color::Black, 0.5f);
+    rect(va, {p.x + b * 2, p.y + b}, {s.x - b * 4, 2.f}, util::alpha(hi, 120.f));
+    rect(va, {p.x + b * 2, p.y + s.y - b - 2.f}, {s.x - b * 4, 2.f}, util::alpha(lo, 200.f));
+}
+
+// Little pixel arrow, the classic menu cursor. dir +1 points right, -1 points left.
+inline void pixelArrow(gfx::VA& va, sf::Vector2f tip, float px, int dir, sf::Color col) {
+    for (int col_ = 0; col_ < 4; col_++) {
+        float h = static_cast<float>(col_) * 2.f + 1.f;   // 1, 3, 5, 7 pixels tall, tip first
+        float x = tip.x - dir * (col_ + 1) * px;
+        if (dir < 0) x = tip.x + col_ * px;
+        rect(va, {x, tip.y - h * px / 2.f}, {px, h * px}, col);
+    }
+}
+
 }  // namespace gfx

@@ -335,7 +335,7 @@ void Game::render() {
     drawWorld();
     {   // round 6 layers: googly eyes, detour objects, allies, pit crews, pop-up ads, comic bursts
         bool live = m_state == State::Playing || m_state == State::Paused || m_state == State::LevelUp || m_state == State::Chart
-                    || m_state == State::Event || settingsOverPause();
+                    || m_state == State::Event || m_state == State::Continue || settingsOverPause();
         drawGoogly();
         if (live) { drawQuestWorld(); drawAlliesWorld(); drawMedics(); drawVirusesWorld(); drawAds(); drawBursts(); }
     }
@@ -349,12 +349,33 @@ void Game::render() {
             gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 160));
             m_scene.draw(m_top);
             m_top.clear();
-            text("PAUSED", {W / 2, H / 2 - 80}, 40, sf::Color::White, 0.5f, 3.f);
+            // same framed box and arrow cursor as the title menu
+            const float bw = 420.f, bh = 270.f, bx = W / 2 - bw / 2, by = H / 2 - 120.f;
+            gfx::VA ui{sf::PrimitiveType::Triangles};
+            gfx::pixelFrame(ui, {bx, by}, {bw, bh}, sf::Color(96, 72, 190), sf::Color(10, 8, 28, 235));
+            gfx::rect(ui, {bx + 20.f, by + 74.f}, {bw - 40.f, 2.f}, sf::Color(50, 40, 100));
+            float bob = std::floor(std::sin(m_time * 6.f) * 2.f + 2.f) * 2.f;
             const char* items[] = {"RESUME", "SETTINGS", "QUIT TO TITLE", "QUIT GAME"};
-            for (int i = 0; i < 4; i++) button(items[i], {W / 2, H / 2 + i * 40.f}, 14, i == m_pauseSel, 500 + i);
+            for (int i = 0; i < 4; i++) {
+                float y = by + 110.f + i * 40.f;
+                if (i == m_pauseSel) {
+                    gfx::rect(ui, {bx + 12.f, y - 14.f}, {bw - 24.f, 28.f}, sf::Color(60, 36, 120, 200));
+                    gfx::pixelArrow(ui, {bx + 50.f + bob, y}, 3.f, 1, sf::Color(250, 190, 45));
+                    gfx::pixelArrow(ui, {bx + bw - 50.f - bob, y}, 3.f, -1, sf::Color(250, 190, 45));
+                }
+                hit(sf::FloatRect({bx + 12.f, y - 16.f}, {bw - 24.f, 32.f}), 500 + i);
+            }
+            m_scene.draw(ui);
+            text("PAUSED", {W / 2, by + 40.f}, 30, sf::Color(250, 190, 45), 0.5f, 3.f);
+            for (int i = 0; i < 4; i++) {
+                bool s = i == m_pauseSel;
+                sf::Color c = i == 3 ? (s ? sf::Color(255, 110, 100) : sf::Color(170, 90, 100)) : (s ? sf::Color::White : sf::Color(170, 165, 200));
+                text(items[i], {W / 2, by + 110.f + i * 40.f}, s ? 16 : 14, c, 0.5f, 2.f);
+            }
             break;
         }
         case State::GameOver: drawGameOver(); break;
+        case State::Continue: drawHud(); drawContinue(); break;
         case State::Hangar: drawHangar(); break;
         case State::Achievements: drawAchievements(); break;
         case State::Chart: drawHud(); drawChart(); break;
@@ -432,7 +453,7 @@ void Game::render() {
 // ======================================================================= world
 
 void Game::drawWorld() {
-    bool playing = m_state == State::Playing || m_state == State::Paused || m_state == State::LevelUp || m_state == State::Chart || m_state == State::Event || settingsOverPause();
+    bool playing = m_state == State::Playing || m_state == State::Paused || m_state == State::LevelUp || m_state == State::Chart || m_state == State::Event || m_state == State::Continue || settingsOverPause();
     bool disco = has(Mutator::Disco) && playing;
     sf::Vector2f camVel = m_ships[0].vel;
 
@@ -1021,7 +1042,8 @@ void Game::drawHud() {
 
     // banners
     float dur = m_phase == Phase::Clear ? 2.6f : 2.4f;
-    if (m_phase != Phase::Active && m_phase != Phase::BossIntro && m_phaseT < dur) {
+    if (m_phase == Phase::Clear && m_phaseT < dur) drawTally(dur);
+    else if (m_phase != Phase::Active && m_phase != Phase::BossIntro && m_phaseT < dur) {
         float in = std::min(1.f, m_phaseT * 4.f), out = std::min(1.f, (dur - m_phaseT) * 3.f);
         float a = 255.f * std::min(in, out);
         unsigned size = static_cast<unsigned>(48 + (1.f - in) * 40);
@@ -1295,35 +1317,173 @@ void Game::drawBossCutscene() {
 
 // ======================================================================= title
 
+// Chunky pixel-art planet: the disc is built from square "pixels", lit from the top right and
+// shaded in four tones with an ordered dither, like hand-drawn 8-bit sprite art. Bands run
+// across it, and an optional ring is split so its back half passes behind the planet.
+static void pixelPlanet(gfx::VA& va, sf::Vector2f c, float r, float px, sf::Color dark, sf::Color mid, sf::Color light,
+                        float bands, float spin, sf::Color ringCol = sf::Color::Transparent) {
+    const float ringIn = 1.38f, ringOut = 1.95f, ringFlat = 0.26f;
+    const bool ring = ringCol.a > 0;
+    const float bayer[4] = {0.f, 0.5f, 0.75f, 0.25f};
+    auto ringCells = [&](bool front) {
+        if (!ring) return;
+        int n = static_cast<int>(std::ceil(r * ringOut / px));
+        for (int gy = -n; gy <= n; gy++)
+            for (int gx = -n; gx <= n; gx++) {
+                float x = (gx + 0.5f) * px, y = (gy + 0.5f) * px;
+                float u = std::sqrt(x * x + (y / ringFlat) * (y / ringFlat)) / r;
+                if (u < ringIn || u > ringOut || (y >= 0.f) != front) continue;
+                if (!front && x * x + y * y < r * r) continue;   // hidden behind the planet
+                bool gap = u > 1.62f && u < 1.70f;               // the dark lane in the ring
+                float k = gap ? 0.35f : (x > 0.f ? 1.f : 0.75f);
+                sf::Color col = util::alpha(mix(sf::Color(0, 0, 0), ringCol, k), 255.f);
+                gfx::rect(va, {c.x + gx * px, c.y + gy * px}, {px, px}, col);
+            }
+    };
+    ringCells(false);
+    int n = static_cast<int>(std::ceil(r / px));
+    const sf::Vector3f L = {0.55f, -0.5f, 0.67f};
+    for (int gy = -n; gy < n; gy++)
+        for (int gx = -n; gx < n; gx++) {
+            float x = (gx + 0.5f) * px / r, y = (gy + 0.5f) * px / r;
+            float d2 = x * x + y * y;
+            if (d2 > 1.f) continue;
+            float z = std::sqrt(1.f - d2);
+            float lit = std::clamp(x * L.x + y * L.y + z * L.z, 0.f, 1.f);
+            lit += std::sin(y * bands + std::sin(x * 2.f + spin) * 0.6f) * 0.13f;
+            lit += bayer[(gx & 1) + 2 * (gy & 1)] * 0.12f - 0.06f;
+            sf::Color col = lit < 0.18f ? mix(sf::Color(4, 4, 12), dark, 0.55f) : lit < 0.45f ? dark : lit < 0.75f ? mid : light;
+            if (d2 > 0.86f && x - y > 0.6f) col = mix(col, light, 0.6f);   // lit rim on the sun side
+            gfx::rect(va, {c.x + gx * px, c.y + gy * px}, {px, px}, col);
+        }
+    ringCells(true);
+}
+
+static sf::Color diffColor(int d) {
+    switch (d) {
+        case 0: return {90, 215, 110};
+        case 1: return {235, 195, 60};
+        case 2: return {250, 125, 40};
+        default: return {255, 60, 50};
+    }
+}
+
 void Game::drawTitle() {
-    gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 90));
-    const float panelY = 478.f;
-    for (float x : {40.f, W - 280.f}) {   // backing for the two side cards
-        gfx::rect(m_top, {x, panelY - 30.f}, {240.f, 236.f}, sf::Color(10, 10, 25, 200));
-        gfx::rect(m_top, {x, panelY - 30.f}, {240.f, 3.f}, hsv(m_time * 100.f + x, 0.7f, 1.f));
+    gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(4, 2, 16, 120));   // tint the drifting belt so the UI reads
+    // twinkling four-point stars, fixed positions so they don't crawl
+    for (int i = 0; i < 34; i++) {
+        float sx = std::fmod(i * 397.f + 61.f, W), sy = 50.f + std::fmod(i * 211.f + 37.f, H - 110.f);
+        float tw = std::sin(m_time * (1.3f + (i % 5) * 0.4f) + i * 1.7f);
+        sf::Color sc = i % 3 == 0 ? sf::Color(150, 200, 255) : i % 3 == 1 ? sf::Color(230, 200, 255) : sf::Color(255, 240, 200);
+        gfx::rect(m_top, {sx, sy}, {3.f, 3.f}, util::alpha(sc, 150.f + 90.f * tw));
+        if (tw > 0.55f) {   // the sparkle arms
+            sf::Color arm = util::alpha(sc, 120.f * (tw - 0.55f) / 0.45f);
+            gfx::rect(m_top, {sx - 4.f, sy + 1.f}, {11.f, 1.f}, arm);
+            gfx::rect(m_top, {sx + 1.f, sy - 4.f}, {1.f, 11.f}, arm);
+        }
+    }
+    // the scenery: a big banded gas giant rising from the bottom left, a ringed planet top right
+    pixelPlanet(m_top, {140.f, 640.f}, 200.f, 8.f, {44, 26, 80}, {78, 42, 112}, {128, 74, 136}, 9.f, m_time * 0.15f);
+    pixelPlanet(m_top, {1120.f, 190.f}, 52.f, 6.f, {110, 54, 30}, {170, 92, 40}, {225, 150, 70}, 14.f, 0.f, {120, 110, 150});
+    pixelPlanet(m_top, {1000.f, 110.f}, 12.f, 4.f, {60, 80, 110}, {100, 130, 160}, {170, 200, 220}, 3.f, 0.f);   // a small moon
+
+    // header strip: pilot level on the left, hi-score in the middle, shards on the right
+    gfx::rect(m_top, {0.f, 0.f}, {W, 46.f}, sf::Color(6, 4, 20, 235));
+    gfx::rect(m_top, {0.f, 46.f}, {W, 2.f}, sf::Color(70, 50, 140));
+    {
+        const float px = 3.f, gx = W - 214.f, gy = 24.f;   // pixel shard gem
+        gfx::rect(m_top, {gx - px, gy - 3 * px}, {2 * px, px}, sf::Color(170, 240, 255));
+        gfx::rect(m_top, {gx - 2 * px, gy - 2 * px}, {4 * px, px}, sf::Color(120, 220, 250));
+        gfx::rect(m_top, {gx - 3 * px, gy - px}, {6 * px, 2 * px}, sf::Color(80, 190, 235));
+        gfx::rect(m_top, {gx - 2 * px, gy + px}, {4 * px, px}, sf::Color(50, 140, 200));
+        gfx::rect(m_top, {gx - px, gy + 2 * px}, {2 * px, px}, sf::Color(40, 100, 170));
     }
     m_scene.draw(m_top);
     m_top.clear();
 
-    auto wobble = [&](const std::string& s, float y, unsigned size, bool rainbow, sf::Color base) {
-        float w = static_cast<float>(size);
-        float x0 = W / 2 - s.size() * w / 2 + w / 2;
-        for (size_t i = 0; i < s.size(); i++) {
-            float yy = y + std::sin(m_time * 3.f + i * 0.55f) * size * 0.12f;
-            sf::Color c = rainbow ? hsv(m_time * 180.f + i * 32.f, 0.75f, 1.f) : base;
-            text(std::string(1, s[i]), {x0 + i * w, yy}, size, c, 0.5f, size / 12.f);
-        }
-    };
-    wobble(GAME_TITLE, 104.f, 68, false, sf::Color::White);
-    wobble("BLAST EVERYTHING", 180.f, 30, true, sf::Color::White);
-    std::string items[] = {"START", std::string("MODE: ") + MODES[static_cast<int>(m_mode)].name,
-                           m_nPlayers == 2 ? "PLAYERS: 2 (CO-OP)" : "PLAYERS: 1", std::string("DIFFICULTY: ") + diff().name,
-                           "HANGAR", "SCOREBOARD", "ACHIEVEMENTS", "SETTINGS", "QUIT GAME"};
-    if (m_titleSel == 1) items[1] = std::string("MODE: < ") + MODES[static_cast<int>(m_mode)].name + " >";
-    if (m_titleSel == 2) items[2] = m_nPlayers == 2 ? "PLAYERS: < 2 (CO-OP) >" : "PLAYERS: < 1 >";
-    if (m_titleSel == 3) items[3] = std::string("DIFFICULTY: < ") + diff().name + " >";
-    for (int i = 0; i < 9; i++) button(items[i], {W / 2, 256.f + i * 32.f}, 12, i == m_titleSel, i);
+    drawLevelBar({24.f, 32.f}, 330.f);
+    long hi = m_scores.empty() ? 0 : m_scores.front().score;
+    std::string hs = std::to_string(std::min(hi, 99999999L));
+    hs = std::string(hs.size() < 8 ? 8 - hs.size() : 0, '0') + hs;
+    text("HI-SCORE", {W / 2, 14.f}, 8, sf::Color(235, 80, 70), 0.5f, 2.f);
+    text(hs, {W / 2, 32.f}, 14, sf::Color(235, 235, 245), 0.5f, 2.f);
+    text("SHARDS", {W - 196.f, 14.f}, 8, sf::Color(120, 210, 240), 0.f, 2.f);
+    text(std::to_string(m_save.shards), {W - 196.f, 32.f}, 14, sf::Color(235, 235, 245), 0.f, 2.f);
+
+    // the logo: chunky letters with a deep extruded shadow and a two-tone bevelled face
     {
+        const float ly = 112.f;
+        for (int i = 9; i >= 1; i--) {
+            float k = i / 9.f;
+            text(GAME_TITLE, {W / 2 + i * 0.8f, ly + i * 1.f}, 62, mix(sf::Color(70, 34, 110), sf::Color(24, 10, 46), k), 0.5f, i == 9 ? 3.f : 0.f);
+        }
+        text(GAME_TITLE, {W / 2, ly}, 62, sf::Color(220, 90, 30), 0.5f, 3.f);
+        text(GAME_TITLE, {W / 2, ly - 4.f}, 62, sf::Color(250, 190, 45), 0.5f, 0.f);
+        // a shine sweeps across the face every few seconds
+        float sweep = std::fmod(m_time, 5.f) / 1.2f;
+        if (sweep < 1.f) {
+            float sx = W / 2 - 340.f + sweep * 680.f;
+            sf::View v = m_scene.getView(), clip = v;
+            clip.setScissor({{std::max(0.f, sx - 18.f) / W, 0.f}, {36.f / W, 1.f}});
+            m_scene.setView(clip);
+            text(GAME_TITLE, {W / 2, ly - 4.f}, 62, sf::Color(255, 240, 170), 0.5f, 0.f);
+            m_scene.setView(v);
+        }
+        text("- BLAST EVERYTHING -", {W / 2, ly + 62.f}, 14, sf::Color(110, 215, 250), 0.5f, 2.f);
+    }
+
+    // the menu box: START up top, the three run settings as pickers, then the other screens
+    const float bx = W / 2 - 230.f, bw = 460.f, by = 212.f, bh = 318.f;
+    const float rowY[9] = {242.f, 290.f, 318.f, 346.f, 388.f, 414.f, 440.f, 466.f, 504.f};
+    gfx::VA ui{sf::PrimitiveType::Triangles};
+    gfx::pixelFrame(ui, {bx, by}, {bw, bh}, sf::Color(96, 72, 190), sf::Color(10, 8, 28, 235));
+    gfx::rect(ui, {bx + 20.f, 266.f}, {bw - 40.f, 2.f}, sf::Color(50, 40, 100));
+    gfx::rect(ui, {bx + 20.f, 366.f}, {bw - 40.f, 2.f}, sf::Color(50, 40, 100));
+    gfx::rect(ui, {bx + 20.f, 484.f}, {bw - 40.f, 2.f}, sf::Color(50, 40, 100));
+    float bob = std::floor(std::sin(m_time * 6.f) * 2.f + 2.f) * 2.f;   // arrow nudge, in whole pixels
+    {
+        float y = rowY[m_titleSel], h = m_titleSel == 0 ? 34.f : 24.f;
+        gfx::rect(ui, {bx + 12.f, y - h / 2}, {bw - 24.f, h}, sf::Color(60, 36, 120, 200));
+        gfx::rect(ui, {bx + 12.f, y - h / 2}, {3.f, h}, sf::Color(250, 190, 45));
+        gfx::rect(ui, {bx + bw - 15.f, y - h / 2}, {3.f, h}, sf::Color(250, 190, 45));
+        bool picker = m_titleSel >= 1 && m_titleSel <= 3;
+        if (!picker) {
+            gfx::pixelArrow(ui, {bx + 40.f + bob, y}, 3.f, 1, sf::Color(250, 190, 45));
+            gfx::pixelArrow(ui, {bx + bw - 40.f - bob, y}, 3.f, -1, sf::Color(250, 190, 45));
+        }
+    }
+    for (int i = 0; i < 9; i++) {
+        float h = i == 0 ? 34.f : 24.f;
+        hit(sf::FloatRect({bx + 12.f, rowY[i] - h / 2}, {bw - 24.f, h}), i);
+    }
+    // picker arrows sit either side of the value
+    const float valX = bx + bw - 120.f;
+    for (int i = 1; i <= 3; i++)
+        if (i == m_titleSel) {
+            gfx::pixelArrow(ui, {valX - 92.f - bob / 2, rowY[i]}, 2.f, -1, sf::Color(250, 190, 45));
+            gfx::pixelArrow(ui, {valX + 92.f + bob / 2, rowY[i]}, 2.f, 1, sf::Color(250, 190, 45));
+        }
+    m_scene.draw(ui);
+
+    bool blink = std::fmod(m_time, 1.f) < 0.6f;
+    text("START GAME", {W / 2, rowY[0]}, m_titleSel == 0 ? 22 : 18,
+         m_titleSel == 0 ? (blink ? sf::Color(255, 210, 70) : sf::Color(255, 150, 40)) : sf::Color(200, 170, 90), 0.5f, 3.f);
+    const char* labels[3] = {"MODE", "PLAYERS", "DIFFICULTY"};
+    std::string vals[3] = {MODES[static_cast<int>(m_mode)].name, m_nPlayers == 2 ? "2 CO-OP" : "1", diff().name};
+    sf::Color valCol[3] = {sf::Color(110, 215, 250), sf::Color(120, 230, 130), diffColor(m_set.difficulty)};
+    for (int i = 0; i < 3; i++) {
+        bool s = m_titleSel == i + 1;
+        text(labels[i], {bx + 34.f, rowY[i + 1]}, 10, s ? sf::Color(235, 235, 245) : sf::Color(140, 135, 175), 0.f, 2.f);
+        text(vals[i], {valX, rowY[i + 1]}, s ? 12 : 10, s ? valCol[i] : mix(valCol[i], sf::Color(120, 120, 140), 0.35f), 0.5f, 2.f);
+    }
+    const char* rest[4] = {"HANGAR", "SCOREBOARD", "ACHIEVEMENTS", "SETTINGS"};
+    for (int i = 0; i < 4; i++) {
+        bool s = m_titleSel == i + 4;
+        text(rest[i], {W / 2, rowY[i + 4]}, s ? 14 : 12, s ? sf::Color(255, 255, 255) : sf::Color(170, 165, 200), 0.5f, 2.f);
+    }
+    text("QUIT GAME", {W / 2, rowY[8]}, m_titleSel == 8 ? 12 : 10, m_titleSel == 8 ? sf::Color(255, 110, 100) : sf::Color(170, 90, 100), 0.5f, 2.f);
+
+    {   // always shown under the box: what the mode is, the difficulty sizing you up (Veteran's in red), its rules
         std::string desc = MODES[static_cast<int>(m_mode)].desc;
         if (m_mode == Mode::Daily) {
             unsigned keep = m_muts;
@@ -1331,34 +1491,43 @@ void Game::drawTitle() {
             desc = "TODAY: " + mutatorNames();
             m_muts = keep;
         }
-        // always shown: what the mode is, then the difficulty sizing you up (Veteran's in red) and its rules
-        text(desc, {W / 2, 546.f}, 8, sf::Color(255, 200, 60), 0.5f, 2.f);
+        text(desc, {W / 2, 552.f}, 8, sf::Color(110, 215, 250), 0.5f, 2.f);
         bool vet = m_set.difficulty == 3;
-        text(diff().taunt, {W / 2, 570.f}, vet ? 12 : 10, vet ? sf::Color(255, 60, 50) : sf::Color(235, 235, 245), 0.5f, 2.f);
-        text(diff().desc, {W / 2, 592.f}, 8, sf::Color(170, 170, 190), 0.5f, 2.f);
+        text(diff().taunt, {W / 2, 576.f}, vet ? 12 : 10, vet ? sf::Color(255, 60, 50) : sf::Color(235, 235, 245), 0.5f, 2.f);
+        text(diff().desc, {W / 2, 598.f}, 8, sf::Color(170, 170, 190), 0.5f, 2.f);
     }
-    {
-        gfx::VA icon{sf::PrimitiveType::Triangles};
-        gfx::poly(icon, {W - 150.f, 28.f}, {{1.f, 0.f}, {0.f, 0.6f}, {-1.f, 0.f}, {0.f, -0.6f}}, 90.f, 9.f, sf::Color(120, 230, 255), sf::Color::White);
-        m_scene.draw(icon);
-        text(std::to_string(m_save.shards) + " SHARDS", {W - 136.f, 28.f}, 10, sf::Color(150, 235, 255), 0.f, 2.f);
-    }
-    drawLevelBar({24.f, 28.f}, 260.f);
 
-    {   // side cards: legends worth chasing on the left, a slice of lore on the right. Slow crossfade, no motion.
-        auto card = [&](const char* head, const LoreCard* cards, int count, float x, float period, float offset) {
-            float t = (m_time + offset) / period;
-            int i = static_cast<int>(t) % count;
-            float f = t - std::floor(t);
-            float a = std::min({1.f, f * 6.f, (1.f - f) * 6.f});
-            text(head, {x, panelY - 6.f}, 10, sf::Color(255, 200, 60), 0.5f);
-            text(cards[i].title, {x, panelY + 34.f}, 12, util::alpha(cards[i].col, 255.f * a), 0.5f, 2.f);
-            text(cards[i].body, {x, panelY + 104.f}, 8, sf::Color(210, 210, 225, u8(255.f * a)), 0.5f);
-        };
-        card("LEGENDS OF THE BELT", LEGENDS, static_cast<int>(std::size(LEGENDS)), 160.f, 7.f, 0.f);
-        card("FROM THE LOGBOOK", LORE, static_cast<int>(std::size(LORE)), W - 160.f, 7.f, 3.5f);
+    // your ship idles beside the box in its current paint job, thrusters ticking over
+    {
+        gfx::VA ship{sf::PrimitiveType::Triangles};
+        sf::Vector2f sp{1010.f, 470.f + std::sin(m_time * 1.6f) * 8.f};
+        float fl = 10.f + std::fmod(m_time * 37.f, 1.f) * 8.f;
+        sf::Color fc = skinFlame(m_time, m_save.skin);
+        for (int k = 0; k < 4; k++)   // stepped pixel flame
+            gfx::rect(ship, {sp.x - 6.f + k * 1.5f, sp.y + 30.f + k * fl * 0.3f}, {12.f - k * 3.f, fl * 0.3f}, util::alpha(fc, 220.f - k * 45.f));
+        drawShipShape(ship, ship, sp, -90.f, 30.f, sf::Color::White, 255.f, m_save.skin);
+        m_scene.draw(ship);
+        text(SKINS[m_save.skin].name, {sp.x, 548.f}, 8, sf::Color(150, 145, 185), 0.5f, 2.f);
     }
-    text("KEYBOARD, MOUSE OR GAMEPAD   CONTROLS + GUIDE ARE IN SETTINGS   M MUTE", {W / 2, H - 14.f}, 8, sf::Color(150, 150, 170), 0.5f);
+
+    {   // the legends and logbook take turns on one ticker line
+        float t = m_time / 6.f;
+        int i = static_cast<int>(t);
+        float f = t - std::floor(t);
+        float a = std::min({1.f, f * 6.f, (1.f - f) * 6.f});
+        bool legend = i % 2 == 0;
+        const LoreCard& c = legend ? LEGENDS[(i / 2) % std::size(LEGENDS)] : LORE[(i / 2) % std::size(LORE)];
+        std::string body = c.body;
+        std::replace(body.begin(), body.end(), '\n', ' ');
+        gfx::VA bar{sf::PrimitiveType::Triangles};
+        gfx::rect(bar, {0.f, 636.f}, {W, 40.f}, sf::Color(6, 4, 20, 210));
+        gfx::rect(bar, {0.f, 636.f}, {W, 2.f}, sf::Color(70, 50, 140));
+        gfx::rect(bar, {0.f, 674.f}, {W, 2.f}, sf::Color(70, 50, 140));
+        m_scene.draw(bar);
+        text(legend ? "LEGENDS OF THE BELT" : "FROM THE LOGBOOK", {W / 2, 648.f}, 8, sf::Color(250, 190, 45, u8(255.f * a)), 0.5f, 2.f);
+        text(std::string(c.title) + ":  " + body, {W / 2, 664.f}, 8, util::alpha(c.col, 255.f * a), 0.5f, 2.f);
+    }
+    text("KEYBOARD, MOUSE OR GAMEPAD   CONTROLS + GUIDE ARE IN SETTINGS   M MUTE", {W / 2, H - 22.f}, 8, sf::Color(130, 130, 155), 0.5f);
 }
 
 // ======================================================================= game over
@@ -1543,4 +1712,65 @@ void Game::drawHangar() {
         text(m_hangarMsg, {W / 2, 670.f}, 16, util::alpha(hsv(m_time * 300.f, 0.5f, 1.f), std::min(1.f, m_hangarMsgT * 3.f) * 255.f), 0.5f, 3.f);
     else
         text("UP/DOWN SELECT   LEFT/RIGHT SWITCH TAB   ENTER OR CLICK BUY / EQUIP   ESC BACK", {W / 2, 670.f}, 8, sf::Color(150, 150, 170), 0.5f);
+}
+
+// The arcade CONTINUE? screen: a big countdown digit, the price, and what you give up.
+void Game::drawContinue() {
+    gfx::VA va{sf::PrimitiveType::Triangles};
+    gfx::rect(va, {0, 0}, {W, H}, sf::Color(0, 0, 0, 150));
+    const float bw = 520.f, bh = 330.f, bx = W / 2 - bw / 2, by = H / 2 - bh / 2;
+    gfx::pixelFrame(va, {bx, by}, {bw, bh}, sf::Color(96, 72, 190), sf::Color(10, 8, 28, 240));
+    m_scene.draw(va);
+    bool blink = std::fmod(m_time, 0.8f) < 0.5f;
+    text("CONTINUE?", {W / 2, by + 44.f}, 30, blink ? sf::Color(250, 190, 45) : sf::Color(220, 90, 30), 0.5f, 3.f);
+    int digit = std::clamp(static_cast<int>(std::ceil(m_contT)) - 1, 0, 9);
+    float pop = std::fmod(m_contT, 1.f);   // each new digit lands big, then settles
+    unsigned size = static_cast<unsigned>(72.f + 24.f * std::max(0.f, pop - 0.75f) * 4.f);
+    text(std::to_string(digit), {W / 2, by + 136.f}, size, digit <= 3 ? sf::Color(255, 70, 60) : sf::Color(235, 235, 245), 0.5f, 4.f);
+    text("ENTER / Y:  PAY " + std::to_string(continueCost()) + " SHARDS", {W / 2, by + 214.f}, 12, sf::Color(120, 230, 130), 0.5f, 2.f);
+    text("YOU KEEP THE WAVE AND YOUR UPGRADES. YOUR SCORE STARTS OVER\n(YOUR BEST STRETCH IS WHAT GOES ON THE SCOREBOARD)", {W / 2, by + 252.f}, 8, sf::Color(190, 185, 215), 0.5f, 2.f);
+    text("ESC / N: GIVE UP      ANY OTHER KEY: COUNT FASTER", {W / 2, by + 296.f}, 8, sf::Color(140, 135, 175), 0.5f, 2.f);
+    text("WALLET: " + std::to_string(wallet()) + "    CONTINUES LEFT: " + std::to_string(3 - m_contUsed), {W / 2, by + bh + 20.f}, 8, sf::Color(120, 210, 240), 0.5f, 2.f);
+}
+
+// Wave clear as an old-school bonus screen: each line ticks in and counts up, then the total.
+void Game::drawTally(float dur) {
+    float t = m_phaseT;
+    float a = 255.f * std::min({1.f, t * 5.f, (dur - t) * 3.f});
+    unsigned size = static_cast<unsigned>(44 + std::max(0.f, 1.f - t * 4.f) * 30);
+    text("WAVE " + std::to_string(m_wave) + " CLEAR!", {W / 2, H / 2 - 96.f}, size, util::alpha(sf::Color(120, 255, 120), a), 0.5f, 4.f);
+    auto fmt = [](long v) {
+        std::string s = std::to_string(v), o;
+        for (size_t i = 0; i < s.size(); i++) { if (i && (s.size() - i) % 3 == 0) o += ','; o += s[i]; }
+        return o;
+    };
+    auto count = [&](float start, long v) {   // counts up over a quarter second once its line appears
+        float k = std::clamp((t - start) / 0.25f, 0.f, 1.f);
+        return static_cast<long>(static_cast<double>(v) * k);
+    };
+    int secs = static_cast<int>(m_waveTime);
+    std::string time = std::to_string(secs / 60) + ":" + (secs % 60 < 10 ? "0" : "") + std::to_string(secs % 60);
+    struct Line { float at; std::string left, right; sf::Color col; };
+    std::vector<Line> lines = {
+        {0.25f, "ROCKS SMASHED", std::to_string(count(0.25f, m_waveRocks)), sf::Color(200, 200, 220)},
+        {0.50f, "WAVE BONUS", "+" + fmt(count(0.50f, m_tallyBase)), sf::Color(255, 220, 120)},
+        {0.75f, "TIME " + time, m_tallySpeed > 0 ? "+" + fmt(count(0.75f, m_tallySpeed)) : "TOO SLOW", m_tallySpeed > 0 ? sf::Color(110, 215, 250) : sf::Color(150, 140, 160)},
+        {1.00f, "NO DAMAGE", m_tallyFlawless ? "X3 FLAWLESS!" : "-", m_tallyFlawless ? sf::Color(255, 150, 60) : sf::Color(150, 140, 160)},
+    };
+    const float lx = W / 2 - 230.f, rx = W / 2 + 230.f;
+    float y = H / 2 - 36.f;
+    gfx::VA dots{sf::PrimitiveType::Triangles};
+    for (const auto& l : lines) {
+        if (t >= l.at) {
+            text(l.left, {lx, y}, 12, util::alpha(l.col, a), 0.f, 2.f);
+            text(l.right, {rx, y}, 12, util::alpha(l.col, a), 1.f, 2.f);
+            for (float x = lx + 190.f; x < rx - 150.f; x += 12.f) gfx::rect(dots, {x, y + 2.f}, {4.f, 4.f}, util::alpha(sf::Color(90, 80, 130), a));
+        }
+        y += 28.f;
+    }
+    m_scene.draw(dots);
+    if (t >= 1.3f) {
+        bool blink = std::fmod(m_time, 0.5f) < 0.3f;
+        text("TOTAL  +" + fmt(count(1.3f, m_tallyTotal)), {W / 2, y + 16.f}, 20, util::alpha(blink ? sf::Color(255, 210, 70) : sf::Color(255, 150, 40), a), 0.5f, 3.f);
+    }
 }
