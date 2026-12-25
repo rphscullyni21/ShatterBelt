@@ -337,7 +337,7 @@ void Game::render() {
         bool live = m_state == State::Playing || m_state == State::Paused || m_state == State::LevelUp || m_state == State::Chart
                     || m_state == State::Event || m_state == State::Continue || settingsOverPause();
         drawGoogly();
-        if (live) { drawQuestWorld(); drawAlliesWorld(); drawMedics(); drawVirusesWorld(); drawAds(); drawBursts(); }
+        if (live) { drawQuestWorld(); drawAlliesWorld(); drawMedics(); drawVirusesWorld(); drawArcadeWorld(); drawAds(); drawBursts(); }
     }
     m_scene.setView(m_scene.getDefaultView());
 
@@ -1047,8 +1047,8 @@ void Game::drawHud() {
     if (m_demo && std::fmod(m_time, 1.f) < 0.6f) text("DEMO - PRESS ANY KEY", {W / 2, 96.f}, 14, sf::Color(255, 140, 0), 0.5f, 2.f);
 
     // banners
-    float dur = m_phase == Phase::Clear ? (m_set.tally ? 2.6f : 1.6f) : 2.4f;
-    if (m_phase == Phase::Clear && m_set.tally && m_phaseT < dur) drawTally(dur);
+    float dur = m_phase == Phase::Clear ? (m_set.tally || m_chalWave ? 2.6f : 1.6f) : 2.4f;
+    if (m_phase == Phase::Clear && m_set.tally && !m_chalWave && m_phaseT < dur) drawTally(dur);
     else if (m_phase != Phase::Active && m_phase != Phase::BossIntro && m_phaseT < dur) {
         float in = std::min(1.f, m_phaseT * 4.f), out = std::min(1.f, (dur - m_phaseT) * 3.f);
         float a = 255.f * std::min(in, out);

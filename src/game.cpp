@@ -129,7 +129,7 @@ void Game::newRun(bool demo) {
     clearRunEntities();
     m_slowmo = m_hitstop = 0.f;
     m_score = 0; m_nextLife = EXTRA_LIFE_EVERY;
-    m_contUsed = 0; m_segBest = 0;
+    m_contUsed = 0; m_segBest = 0; m_warpsUsed = 0;
     // lives come from the difficulty (Veteran: exactly one, even in co-op and Boss Rush)
     int baseLives = m_opt.lives != START_LIVES ? m_opt.lives : diff().lives;
     if (m_set.difficulty == 3 && m_opt.lives == START_LIVES) m_lives = 1;
@@ -178,6 +178,7 @@ void Game::clearRunEntities() {
     m_blindT = m_antiT = 0.f;      // a flare or antimatter white-out must not cover the menus
     m_slowmo = m_hitstop = 0.f;
     m_virusT = 0.f; m_virus = -1; m_viruses.clear();
+    m_chal.clear(); m_chalOn = false; m_warpHoles.clear();
 }
 
 void Game::confirmKey(sf::Keyboard::Key k) {
@@ -233,6 +234,8 @@ void Game::startWave(int n) {
     m_tookDamage = false;
     m_waveRocks = 0;
     m_waveTime = 0.f;
+    m_chalWave = false; m_chalOn = false; m_chal.clear();
+    m_warpHoles.clear();
     m_muts = 0;
     m_meteorT = 0.f;
     m_ufoT = frand(14.f, 24.f);
@@ -272,6 +275,14 @@ void Game::startWave(int n) {
 
     m_phase = Phase::Intro;
     m_banner = "WAVE " + std::to_string(n);
+    if (challengeWave(n)) {
+        m_chalWave = true;
+        m_banner = "CHALLENGE STAGE";
+        m_subBanner = "SHOOT THEM ALL. THEY DON'T SHOOT BACK.";
+        m_audio.music(Track::Main, 55.f);
+        startChallenge();
+        return;
+    }
     if (m_mode == Mode::Arcade && (n == 3 || (n > 3 && chance(0.65f))))
         m_muts = 1u << irand(1, static_cast<int>(Mutator::COUNT) - 1);
     if (m_opt.forceMutator > 0 && m_opt.forceMutator < static_cast<int>(Mutator::COUNT)) m_muts = 1u << m_opt.forceMutator;
@@ -292,6 +303,10 @@ void Game::startWave(int n) {
     if (has(Mutator::MeteorShower)) m_meteorT = 22.f;
     if (has(Mutator::BulletHell)) m_ufoT = 2.5f;
     for (; m_ambush > 0; m_ambush--) spawnUfo(false);   // Grandma Gorp's grandsons
+    // now and then one big rock hides a warp hole (never right before a boss: nothing to skip)
+    int nextBoss = (n / 5 + 1) * 5;
+    if (m_mode == Mode::Arcade && !m_demo && n >= 2 && nextBoss - n >= 2 && m_warpsUsed < 2 && !m_rocks.empty() && (m_opt.warp || chance(0.2f)))
+        m_rocks[irand(0, static_cast<int>(m_rocks.size()) - 1)].warp = true;
 }
 
 std::string Game::mutatorNames() const {
@@ -397,7 +412,10 @@ void Game::onKey(sf::Keyboard::Key k) {
             else if (k == K::Escape || k == K::Backspace || ok) { m_state = State::Title; m_audio.play(Sfx::Select, 50.f); }
             break;
         case State::Achievements:
-            if (up) m_achScroll = std::max(0, m_achScroll - 1);
+            if (left || right || k == K::Tab) { m_achTab = 1 - m_achTab; m_audio.play(Sfx::Select, 50.f); }   // ACHIEVEMENTS / BESTIARY
+            else if (m_achTab == 1 && up) m_beastScroll = std::max(0, m_beastScroll - 1);
+            else if (m_achTab == 1 && down) m_beastScroll = std::min(BOSS_KINDS - 1, m_beastScroll + 1);
+            else if (up) m_achScroll = std::max(0, m_achScroll - 1);
             else if (down) m_achScroll = std::min(static_cast<int>(Ach::COUNT) - 1, m_achScroll + 1);
             else if (k == K::Escape || k == K::Backspace || ok) { m_state = State::Title; m_audio.play(Sfx::Select, 50.f); }
             break;
@@ -648,13 +666,13 @@ void Game::updatePlaying(float dt) {
         m_phase = Phase::Active;
     }
     if (m_phase == Phase::Active) m_waveTime += dt;
-    if (m_phase == Phase::Clear && m_set.tally)   // the tally screen's lines tick in with a blip each
+    if (m_phase == Phase::Clear && m_set.tally && !m_chalWave)   // the tally screen's lines tick in with a blip each
         for (float at : {0.25f, 0.5f, 0.75f, 1.f, 1.3f})
             if (m_phaseT - dt < at && m_phaseT >= at) m_audio.play(Sfx::Select, 45.f, 1.1f + at * 0.4f);
     if (m_phase == Phase::Active && !m_boss) {
         bool beamBusy = false;   // a rock swinging in the tractor beam still counts: it splits when it lands
         for (const auto& tr : m_tractor) beamBusy |= tr.active;
-        bool rocksLeft = (!m_rocks.empty() || !m_newRocks.empty() || m_meteorT > 0.f || beamBusy) && m_mode != Mode::BossRush;
+        bool rocksLeft = (!m_rocks.empty() || !m_newRocks.empty() || m_meteorT > 0.f || beamBusy || m_chalOn || !m_warpHoles.empty()) && m_mode != Mode::BossRush;
         if (!rocksLeft && anyAlive()) {
             m_phase = Phase::Clear;
             m_phaseT = 0.f;
@@ -673,6 +691,14 @@ void Game::updatePlaying(float dt) {
             bonus += m_tallySpeed;
             m_tallyTotal = bonus;
             m_subBanner = (m_tallyFlawless ? "FLAWLESS! BONUS +" : "BONUS +") + std::to_string(bonus);   // used when WAVE RESULTS is off
+            if (m_chalWave) {   // challenge stage: the score is all about the hits
+                const int total = static_cast<int>(m_chal.size());
+                bool perfect = m_chalHits == total;
+                bonus = 100L * m_chalHits + (perfect ? 10000L : 0L);
+                if (perfect) { m_runShards += 60; m_audio.play(Sfx::Life); }
+                m_banner = perfect ? "PERFECT!" : "CHALLENGE OVER";
+                m_subBanner = "HITS " + std::to_string(m_chalHits) + " / " + std::to_string(total) + "   BONUS +" + std::to_string(bonus) + (perfect ? "  +60 SHARDS" : "");
+            }
             if (m_mode == Mode::BossRush) {   // resupply between bosses
                 spawnPickup({W / 2 - 60.f, H / 2});
                 spawnPickup({W / 2 + 60.f, H / 2});
@@ -682,7 +708,7 @@ void Game::updatePlaying(float dt) {
             m_audio.play(Sfx::WaveClear);
             trashTalk(Talk::WaveClear);
             m_adBreak = -1;
-            m_clearTime = m_set.tally ? 2.6f : 1.6f;
+            m_clearTime = m_set.tally || m_chalWave ? 2.6f : 1.6f;
             m_adSkipped = false;
             if (!m_demo && m_mode != Mode::BossRush && m_wave >= 3 && (m_opt.adBreak || (m_wave - m_lastAdBreak >= 3 && chance(0.4f)))) {
                 m_adBreak = irand(0, adKinds() - 1);
@@ -849,6 +875,7 @@ Input Game::botInput(int p) {
     };
     for (auto& r : m_rocks) if (!r.dead) consider(r.pos, r.vel, r.r);
     for (auto& u : m_ufos) consider(u.pos, u.vel, 20.f);
+    for (auto& d : m_chal) if (!d.dead && !d.gone && d.pos.x > 0.f && d.pos.x < W && d.pos.y > 0.f && d.pos.y < H) consider(d.pos, {}, 12.f);
     if (m_boss && m_boss->enter >= 1.f) consider(m_boss->pos, m_boss->vel, m_boss->r);
     for (auto& md : m_medics) consider(md.pos, md.vel, 14.f);
     if (m_quest == QuestKind::Ducks) for (auto& d : m_qobjs) if (!d.dead && d.kind == 5) consider(d.pos, {0.f, 0.f}, 10.f);
@@ -1334,6 +1361,12 @@ void Game::damageRock(Rock& rk, float dmg, sf::Vector2f from) {
 }
 
 void Game::killRock(Rock& rk, sf::Vector2f from, bool quiet) {
+    if (rk.warp) {
+        rk.warp = false;
+        m_warpHoles.push_back({rk.pos, 8.f});
+        popup(rk.pos + sf::Vector2f{0.f, -40.f}, "A WARP HOLE! FLY IN!", sf::Color(200, 160, 255), 16, 2.f);
+        m_audio.play(Sfx::Hyper, 70.f, 1.3f);
+    }
     m_waveRocks++;
     if (rk.dead) return;
     rk.dead = true;

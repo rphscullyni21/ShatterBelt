@@ -154,6 +154,7 @@ void Game::updateRound6(float dt) {
     updateAllies(dt);
     updateViruses(dt);
     updateTalk(dt);
+    updateArcade(dt);
     if (m_phase == Phase::Quest) updateQuest(dt);
 }
 

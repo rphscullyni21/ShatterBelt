@@ -28,6 +28,7 @@ struct Rock {
     float flash = 0.f, age = 0.f;
     std::vector<sf::Vector2f> shape;   // unit polygon
     bool dead = false;
+    bool warp = false;            // hides a warp hole (arcade.cpp)
 };
 
 enum class Weapon { Blaster, Spread, Rapid, Laser, Homing, Ricochet, BlackHole, Chaos, COUNT };
@@ -136,6 +137,8 @@ struct Bolt { std::vector<sf::Vector2f> pts; float life = 0.18f; };   // STORM C
 struct Flame { sf::Vector2f pos; float life = 1.6f; };               // COMET DRIVE burning trail
 
 struct Portal { sf::Vector2f pos; float life, maxLife; bool exit; };
+struct ChalDrone { sf::Vector2f pos; int group = 0, idx = 0; bool dead = false, gone = false; };   // challenge stage target
+struct WarpHole { sf::Vector2f pos; float life = 8.f; };
 
 struct LootBox {   // rare drifting crate: shoot it or fly into it
     sf::Vector2f pos, vel;
@@ -324,6 +327,8 @@ struct Options {
     float bossHp = -1.f;        // testing: bosses start with this fraction of their health
     int ally = -1;              // testing: start with this ally
     bool googly = false;        // testing: googly eyes on
+    bool challenge = false;     // testing: every Arcade wave is a challenge stage
+    bool warp = false;          // testing: every Arcade wave hides a warp hole
     int virus = -1;             // testing: the ship starts infected with this virus
     int talk = -1;              // testing: trash talk 0 filthy, 1 clean, 2 off
     int difficulty = -1;        // testing: 0 easy .. 3 veteran
@@ -644,7 +649,7 @@ private:
     int m_hangarScroll = 0;
 
     // menus
-    int m_pauseSel = 0, m_goSel = 0, m_setSel = 0, m_achScroll = 0, m_setTab = 0;
+    int m_pauseSel = 0, m_goSel = 0, m_setSel = 0, m_achScroll = 0, m_setTab = 0, m_achTab = 0, m_beastScroll = 0;
     int m_ctlSel = 0, m_ctlCol = 0, m_capture = -1;   // button map screen; m_capture = action waiting for input
     int m_guidePage = 0;
     bool m_padLast = false, m_padSony = false;          // last input device (for key labels)
@@ -693,6 +698,20 @@ private:
     void gameOver();
     void drawContinue();
     void drawTally(float dur);
+    void drawAchTabs();
+    // arcade.cpp: challenge stages and warp holes
+    std::vector<ChalDrone> m_chal;
+    bool m_chalOn = false, m_chalWave = false;
+    int m_chalHits = 0;
+    float m_chalT = 0.f;
+    std::vector<WarpHole> m_warpHoles;
+    int m_warpsUsed = 0;
+    bool challengeWave(int n) const;
+    void startChallenge();
+    void takeWarp();
+    void updateArcade(float dt);
+    void drawArcadeWorld();
+    void drawBestiary();
     void drawConfirm();
     bool m_newBest = false;          // this run beat the #1 score
     bool m_typedInitials = false;    // initials came from the keyboard, so Enter submits

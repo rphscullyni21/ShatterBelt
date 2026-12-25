@@ -266,6 +266,8 @@ void Game::activateHit(int id, bool click) {
         if (click) closeEvent();
     } else if (id >= 960 && id < 963) {   // scoreboard mode tabs
         if (click) scoreboardMode(id - 960 - static_cast<int>(m_mode));
+    } else if (id == 965 || id == 966) {   // achievements / bestiary tabs
+        if (click && m_achTab != id - 965) { m_achTab = id - 965; m_audio.play(Sfx::Select, 50.f); }
     } else if (id == 299 || id == 399) {
         if (click) onKey(K::Escape);
     } else if (id >= 400 && id < 450) {
@@ -564,6 +566,12 @@ void Game::drawToast() {
 }
 
 void Game::drawAchievements() {
+    // two tabs: ACHIEVEMENTS and the BESTIARY of bosses you've beaten
+    for (int i = 0; i < 2; i++) {
+        sf::FloatRect r({W / 2 - 250.f + i * 260.f, 72.f}, {240.f, 30.f});
+        hit(r, 965 + i);
+    }
+    if (m_achTab == 1) { drawBestiary(); return; }
     gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 160));
     gfx::rect(m_top, {120.f, 100.f}, {W - 240.f, 548.f}, sf::Color(10, 10, 25, 220));
     gfx::rect(m_top, {120.f, 100.f}, {W - 240.f, 3.f}, hsv(m_time * 100.f, 0.7f, 1.f));
@@ -583,8 +591,9 @@ void Game::drawAchievements() {
     m_scene.draw(m_top);
     m_top.clear();
 
-    text("ACHIEVEMENTS", {120.f, 56.f}, 28, sf::Color::White, 0.f, 3.f);
-    text(std::to_string(got) + " / " + std::to_string(n) + " UNLOCKED", {W - 120.f, 60.f}, 12, sf::Color(255, 200, 60), 1.f, 2.f);
+    text("ACHIEVEMENTS", {120.f, 40.f}, 28, sf::Color::White, 0.f, 3.f);
+    drawAchTabs();
+    text(std::to_string(got) + " / " + std::to_string(n) + " UNLOCKED", {W - 120.f, 44.f}, 12, sf::Color(255, 200, 60), 1.f, 2.f);
     if (n > SHOWN) text(off > 0 ? "^ UP / DOWN TO SCROLL" : "UP / DOWN TO SCROLL  v", {W / 2, 660.f - 24.f}, 8, sf::Color(150, 150, 180), 0.5f);
     for (int i = off; i < std::min(n, off + SHOWN); i++) {
         const auto& a = ACHIEVEMENTS[i];
@@ -596,6 +605,51 @@ void Game::drawAchievements() {
         sf::Color rc = a.skin >= 0 ? (SKINS[a.skin].rainbow ? hsv(m_time * 200.f, 0.6f, 1.f) : mix(SKINS[a.skin].hull, sf::Color::White, 0.3f)) : sf::Color(150, 235, 255);
         text(reward, {W - 150.f, y}, 10, have ? rc : util::alpha(rc, 120), 1.f);
     }
+    button("BACK", {W / 2, 680.f}, 12, true, 399);
+}
+
+void Game::drawAchTabs() {
+    gfx::VA va{sf::PrimitiveType::Triangles};
+    for (int i = 0; i < 2; i++)
+        gfx::rect(va, {W / 2 - 250.f + i * 260.f, 72.f}, {240.f, 30.f}, m_achTab == i ? sf::Color(255, 140, 0, 200) : sf::Color(35, 35, 55, 220));
+    m_scene.draw(va);
+    text("ACHIEVEMENTS", {W / 2 - 130.f, 87.f}, 10, m_achTab == 0 ? sf::Color(20, 20, 30) : sf::Color(170, 170, 190), 0.5f);
+    text("BESTIARY", {W / 2 + 130.f, 87.f}, 10, m_achTab == 1 ? sf::Color(20, 20, 30) : sf::Color(170, 170, 190), 0.5f);
+}
+
+// Every boss gets an entry once you've beaten it; the rest stay as silhouettes of question marks.
+void Game::drawBestiary() {
+    gfx::rect(m_top, {0, 0}, {W, H}, sf::Color(0, 0, 0, 160));
+    gfx::rect(m_top, {120.f, 116.f}, {W - 240.f, 532.f}, sf::Color(10, 10, 25, 220));
+    gfx::rect(m_top, {120.f, 116.f}, {W - 240.f, 3.f}, hsv(m_time * 100.f, 0.7f, 1.f));
+    const int SHOWN = 10;
+    int off = std::clamp(m_beastScroll, 0, std::max(0, BOSS_KINDS - SHOWN));
+    for (int i = off; i < std::min(BOSS_KINDS, off + SHOWN); i++) {
+        bool have = (m_save.bossesBeaten >> i) & 1u;
+        sf::Vector2f c{160.f, 150.f + (i - off) * 50.f};
+        gfx::rect(m_top, c - sf::Vector2f{14, 14}, {28.f, 28.f}, have ? sf::Color(170, 60, 50) : sf::Color(45, 45, 65));
+    }
+    m_scene.draw(m_top);
+    m_top.clear();
+    text("BESTIARY", {120.f, 40.f}, 28, sf::Color::White, 0.f, 3.f);
+    drawAchTabs();
+    int got = std::popcount(m_save.bossesBeaten);
+    text(std::to_string(got) + " / " + std::to_string(BOSS_KINDS) + " BEATEN", {W - 120.f, 44.f}, 12, sf::Color(255, 200, 60), 1.f, 2.f);
+    for (int i = off; i < std::min(BOSS_KINDS, off + SHOWN); i++) {
+        bool have = (m_save.bossesBeaten >> i) & 1u;
+        const auto& b = BESTIARY[i];
+        float y = 150.f + (i - off) * 50.f;
+        text(have ? "!" : "?", {160.f, y}, 14, have ? sf::Color(255, 220, 120) : sf::Color(110, 110, 140), 0.5f);
+        if (have) {
+            text(b.name, {196.f, y - 12.f}, 12, sf::Color::White, 0.f);
+            text(b.tag, {W - 150.f, y - 12.f}, 8, sf::Color(255, 140, 90), 1.f);
+            text(b.lore, {196.f, y + 8.f}, 8, sf::Color(170, 165, 200), 0.f);
+        } else {
+            text("? ? ? ? ? ?", {196.f, y - 12.f}, 12, sf::Color(110, 110, 140), 0.f);
+            text("BEAT THIS ONE TO UNLOCK ITS ENTRY.", {196.f, y + 8.f}, 8, sf::Color(110, 110, 140), 0.f);
+        }
+    }
+    text(off > 0 ? "^ UP / DOWN TO SCROLL   LEFT / RIGHT: ACHIEVEMENTS" : "UP / DOWN TO SCROLL  v   LEFT / RIGHT: ACHIEVEMENTS", {W / 2, 636.f}, 8, sf::Color(150, 150, 180), 0.5f);
     button("BACK", {W / 2, 680.f}, 12, true, 399);
 }
 
