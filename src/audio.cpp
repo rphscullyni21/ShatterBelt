@@ -123,6 +123,111 @@ Buf renderSong(const Song& s, int bars) {
     return b;
 }
 
+// ---------------------------------------------------------------- boss themes
+// Seventeen chiptune boss themes without seventeen hand-written scores: each boss gets a key,
+// a scale, a tempo, a chord loop, instruments and a drum feel that suit it, and its melody is
+// composed from a seeded motif (a one-bar rhythm and contour, repeated over the chords with a
+// variation and a cadence at the end), so each theme is different but always hangs together.
+namespace {
+struct Theme {
+    float bpm; int key; int scale; std::array<int, 4> prog;   // key = midi root, prog = scale degrees
+    Wave lead, bass; int drums; unsigned seed;                 // drums: 0 driving, 1 march, 2 half-time, 3 blast, 4 sway (6/8 feel)
+};
+const int SCALES[6][7] = {
+    {0, 2, 3, 5, 7, 8, 10},   // natural minor
+    {0, 1, 3, 5, 7, 8, 10},   // phrygian: menacing
+    {0, 2, 3, 5, 7, 8, 11},   // harmonic minor: villain
+    {0, 2, 3, 5, 7, 9, 10},   // dorian: cool, groovy
+    {0, 2, 4, 5, 7, 9, 11},   // major: pompous
+    {0, 2, 4, 6, 7, 9, 10},   // lydian dominant: weird, cosmic
+};
+// one per BossKind: MotherRock, Saucerzilla, RockWorm, Dreadnought, Maw, Zeus, Baron, Snivelton,
+// Odin, Hera, Anubis, HiveQueen, Ironjaw, Starwhale, Flying Dutchman, Mirror, Solaris
+const Theme THEMES[BOSS_VOICE_COUNT] = {
+    {150.f, 45, 0, {0, 5, 3, 4}, Wave::Square, Wave::Pulse25, 0, 11u},   // Motherrock: big, plain, angry
+    {176.f, 50, 5, {0, 1, 0, 6}, Wave::Pulse12, Wave::Saw, 3, 23u},      // Saucerzilla: wobbly sci-fi
+    {160.f, 40, 1, {0, 1, 0, 6}, Wave::Saw, Wave::Saw, 0, 37u},          // Rockworm: grinding
+    {132.f, 43, 2, {0, 5, 6, 4}, Wave::Square, Wave::Saw, 1, 41u},       // Dreadnought: military march
+    {120.f, 38, 1, {0, 1, 5, 4}, Wave::Tri, Wave::Saw, 2, 53u},          // The Maw: slow and heavy
+    {184.f, 47, 0, {0, 5, 6, 4}, Wave::Square, Wave::Pulse25, 3, 67u},   // Zeus: fast and heroic
+    {140.f, 48, 4, {0, 3, 4, 0}, Wave::Pulse25, Wave::Square, 1, 71u},   // Baron: pompous rich-guy march
+    {126.f, 52, 2, {0, 3, 4, 0}, Wave::Pulse12, Wave::Tri, 4, 83u},      // Snivelton: fussy little minuet
+    {150.f, 41, 3, {0, 6, 5, 6}, Wave::Saw, Wave::Square, 1, 97u},       // Odin: viking stomp
+    {164.f, 46, 2, {0, 3, 5, 4}, Wave::Square, Wave::Pulse25, 0, 101u},  // Hera: furious queen
+    {138.f, 44, 2, {0, 1, 0, 4}, Wave::Pulse25, Wave::Tri, 4, 113u},     // Anubis: desert snake-charmer
+    {172.f, 49, 1, {0, 1, 6, 0}, Wave::Pulse12, Wave::Pulse25, 3, 127u}, // Hive Queen: buzzing
+    {158.f, 42, 0, {0, 6, 5, 4}, Wave::Saw, Wave::Saw, 0, 131u},         // Ironjaw: robot rock
+    {108.f, 51, 3, {0, 3, 6, 4}, Wave::Tri, Wave::Tri, 2, 139u},         // Starwhale: dreamy and sad
+    {132.f, 45, 0, {0, 3, 6, 4}, Wave::Square, Wave::Tri, 4, 151u},      // Flying Dutchman: ghostly sea shanty
+    {168.f, 48, 5, {0, 6, 0, 1}, Wave::Pulse25, Wave::Pulse25, 0, 163u}, // The Mirror: your own theme, warped
+    {180.f, 44, 2, {0, 5, 1, 4}, Wave::Saw, Wave::Saw, 3, 173u},         // Solaris: blazing
+};
+int degreeNote(const Theme& th, int deg) {   // scale degree (can be negative or > 6) to midi
+    int oct = deg >= 0 ? deg / 7 : -((-deg + 6) / 7);
+    int d = deg - oct * 7;
+    return th.key + 12 * oct + SCALES[th.scale][d];
+}
+}  // namespace
+
+Buf renderTheme(int kind) {
+    const Theme& th = THEMES[std::clamp(kind, 0, BOSS_VOICE_COUNT - 1)];
+    const int bars = 8;
+    float step = 60.f / th.bpm / 4.f;
+    Buf b(static_cast<size_t>(bars * 16 * step * RATE) + RATE, 0.f);
+    std::mt19937 rng(th.seed);
+    auto R = [&](int lo, int hi) { return std::uniform_int_distribution<int>(lo, hi)(rng); };
+    // the motif: 8 eighth-note slots, each a rest or a chord-relative scale step
+    std::array<int, 8> motif{};
+    std::array<bool, 8> on{};
+    int cur = 0;
+    for (int i = 0; i < 8; i++) {
+        on[i] = i == 0 || R(0, 9) < 7;
+        int move = R(-2, 2);
+        if (R(0, 5) == 0) move = R(0, 1) ? 4 : -3;   // the odd leap keeps it catchy
+        cur = std::clamp(cur + move, -3, 7);
+        motif[i] = cur;
+    }
+    for (int bar = 0; bar < bars; bar++) {
+        int deg = th.prog[bar % 4];
+        int root = degreeNote(th, deg) - 24;
+        std::array<int, 3> chord = {degreeNote(th, deg), degreeNote(th, deg + 2), degreeNote(th, deg + 4)};
+        for (int st = 0; st < 16; st++) {
+            float t = (bar * 16 + st) * step;
+            // drums
+            bool kick = th.drums == 1 ? st % 4 == 0 : th.drums == 2 ? (st == 0 || st == 10) : th.drums == 3 ? st % 2 == 0 : th.drums == 4 ? (st == 0 || st == 6 || st == 12) : st % 4 == 0;
+            bool snare = th.drums == 2 ? st == 8 : th.drums == 4 ? (st == 3 || st == 9) : th.drums == 1 ? (st == 4 || st == 12 || st == 14) : (st == 4 || st == 12);
+            if (kick) tone(b, t, Wave::Sine, 160.f, 38.f, 0.16f, 0.9f, 3.f);
+            if (snare) { noiseBurst(b, t, 0.16f, 0.42f, 0.6f, 0.25f, 6.f); tone(b, t, Wave::Tri, 220.f, 160.f, 0.08f, 0.28f); }
+            if (th.drums == 3 || st % 2 == 0) noiseBurst(b, t, 0.035f, st % 4 == 2 ? 0.15f : 0.08f, 0.3f, 0.3f, 8.f, true);
+            // bass
+            bool bassHit = th.drums == 2 ? st % 4 == 0 : th.drums == 4 ? (st % 6 == 0 || st == 15) : st % 2 == 0;
+            if (bassHit) {
+                int n = root + ((st / 2) % 4 == 3 ? 12 : 0) + (th.drums == 1 && st % 8 == 4 ? 7 : 0);
+                tone(b, t, th.bass, midiHz(n), midiHz(n), step * (th.drums == 2 ? 3.5f : 1.8f), th.bass == Wave::Tri ? 0.5f : 0.3f, 4.f);
+            }
+            // arpeggio, up an octave, quieter on the slow ones
+            int arp = chord[st % 3] + 12 * ((st / 3) % 2);
+            tone(b, t, Wave::Pulse12, midiHz(arp), midiHz(arp), step * 0.9f, th.bpm < 130.f ? 0.06f : 0.08f, 5.f);
+            // melody in the second half: the motif over each chord, varied in bar 3, resolving in bar 4
+            if (st % 2 == 0 && bar >= bars / 2) {
+                int slot = st / 2, phraseBar = bar - bars / 2;
+                bool cadence = phraseBar == 3 && slot >= 5;
+                if (!on[slot] && !cadence) continue;
+                int d = motif[slot];
+                if (phraseBar == 2) d = motif[7 - slot] + 1;          // the variation: motif backwards, a step up
+                if (cadence) d = slot == 7 ? 7 : slot - 1;            // the cadence climbs home to the octave
+                int m = degreeNote(th, deg + d) + 12;
+                float len = step * (slot == 7 || !on[std::min(7, slot + 1)] ? 3.6f : 1.8f);
+                tone(b, t, th.lead, midiHz(m), midiHz(m), len, th.lead == Wave::Saw ? 0.12f : 0.16f, 2.5f, 0.005f, 0.012f, 5.5f);
+            }
+        }
+    }
+    size_t loopLen = static_cast<size_t>(bars * 16 * step * RATE);
+    for (size_t i = loopLen; i < b.size(); i++) b[i - loopLen] += b[i];
+    b.resize(loopLen);
+    return b;
+}
+
 // ---------------------------------------------------------------- boss voices
 // A cartoon "voice": a buzzy source (the vocal cords) run through two band-pass filters tuned to
 // vowel formants, one syllable at a time. Pitch, timbre, speed and wobble make each boss sound
@@ -419,9 +524,37 @@ void Audio::music(Track t, float volume) {
     m_musicSnd->setVolume(m_muted ? 0.f : volume * m_musicMaster);
     if (t == m_track) return;
     m_track = t;
+    m_themeKind = -1;
     m_musicSnd->stop();
     if (t == Track::None) return;
     m_musicSnd->setBuffer(m_music[static_cast<size_t>(t)]);
+    m_musicSnd->setPitch(1.f);
+    m_musicSnd->play();
+}
+
+// Test helper (--dump-themes DIR): writes every boss theme to a WAV file so they can be listened to outside the game.
+bool dumpBossThemes(const std::string& dir) {
+    bool ok = true;
+    for (int k = 0; k < BOSS_VOICE_COUNT; k++) {
+        sf::SoundBuffer sb;
+        ok &= load(sb, renderTheme(k), 0.8f) && sb.saveToFile(dir + "/theme_" + (k < 10 ? "0" : "") + std::to_string(k) + ".wav");
+    }
+    return ok;
+}
+
+void Audio::bossMusic(int kind, float volume) {
+    if (!m_ready || kind < 0 || kind >= BOSS_VOICE_COUNT) { music(Track::Boss, volume); return; }
+    m_musicVol = volume;
+    m_musicSnd->setVolume(m_muted ? 0.f : volume * m_musicMaster);
+    if (m_track == Track::Boss && m_themeKind == kind) return;
+    if (!m_themeReady[static_cast<size_t>(kind)]) {
+        m_themeReady[static_cast<size_t>(kind)] = load(m_themes[static_cast<size_t>(kind)], renderTheme(kind), 0.8f);
+        if (!m_themeReady[static_cast<size_t>(kind)]) { music(Track::Boss, volume); return; }
+    }
+    m_track = Track::Boss;
+    m_themeKind = kind;
+    m_musicSnd->stop();
+    m_musicSnd->setBuffer(m_themes[static_cast<size_t>(kind)]);
     m_musicSnd->setPitch(1.f);
     m_musicSnd->play();
 }

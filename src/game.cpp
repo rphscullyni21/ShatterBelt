@@ -267,7 +267,7 @@ void Game::startWave(int n) {
         spawnBoss(m_mode == Mode::BossRush ? n - 1 : n / 5 - 1);
         m_subBanner = m_boss->name + (m_boss->grudge ? " IS BACK FOR REVENGE" : " APPROACHES");
         m_audio.play(Sfx::Warning, 90.f);
-        m_audio.music(Track::Boss, 60.f);
+        m_audio.bossMusic(static_cast<int>(m_boss->kind), 60.f);
         int rocks = m_mode == Mode::BossRush ? 0 : 2;
         for (int i = 0; i < rocks; i++) m_rocks.push_back(makeRock(3, RockKind::Normal, edgeSpot(), randDir() * frand(30, 60)));
         return;

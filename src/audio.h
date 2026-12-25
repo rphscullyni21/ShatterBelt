@@ -7,6 +7,7 @@
 #include <SFML/Audio.hpp>
 #include <array>
 #include <memory>
+#include <string>
 #include <vector>
 
 enum class Sfx {
@@ -26,12 +27,17 @@ enum class Track { None = -1, Main = 0, Boss = 1 };
 enum class BossCue { Talk, Shout, Signature, Hurt, COUNT };
 constexpr int BOSS_VOICE_COUNT = 17;   // one per BossKind
 
+bool dumpBossThemes(const std::string& dir);   // test helper: every boss theme as a WAV
+
 class Audio {
 public:
     void init();
     void play(Sfx s, float volume = 100.f, float pitch = 1.f);
     void setLoop(Sfx s, bool on, float pitch = 1.f);   // only Laser and Ufo loop
     void music(Track t, float volume = 55.f);
+    // each boss has its own chiptune theme, composed from a few rules and rendered the first
+    // time that boss shows up (the arrival cutscene covers the moment it takes)
+    void bossMusic(int kind, float volume = 60.f);
     void setMusicPitch(float p);
     void toggleMute();
     void setVolumes(int music, int sfx);   // 0..100 master levels from the settings menu
@@ -42,6 +48,9 @@ public:
 private:
     std::array<sf::SoundBuffer, static_cast<size_t>(Sfx::COUNT)> m_buf;
     std::array<sf::SoundBuffer, 2> m_music;
+    std::array<sf::SoundBuffer, BOSS_VOICE_COUNT> m_themes;
+    std::array<bool, BOSS_VOICE_COUNT> m_themeReady{};
+    int m_themeKind = -1;
     std::array<std::array<sf::SoundBuffer, static_cast<size_t>(BossCue::COUNT)>, BOSS_VOICE_COUNT> m_bossBuf;
     std::vector<std::unique_ptr<sf::Sound>> m_bossVoices;
     size_t m_bossNext = 0;
