@@ -133,6 +133,7 @@ void Game::solarFlare() {
         for (auto& r : m_rocks)
             if (!r.dead && len(r.pos - s.pos) < len(sun - s.pos) && segDist(r.pos, s.pos, sun) < r.r * 0.9f) { shaded = true; break; }
         if (shaded) { popup(s.pos + sf::Vector2f{0.f, -36.f}, "SHADED!", sf::Color(150, 220, 255), 16, 1.4f); continue; }
+        usePlayer(p);
         if (m_shieldT > 0.f) { m_shieldT = 0.f; popup(s.pos + sf::Vector2f{0.f, -36.f}, "SHIELD BURNED AWAY", sf::Color(80, 255, 255), 14, 1.4f); continue; }
         s.stunT = STUN_TIME;
         s.vel *= 0.3f;
@@ -164,6 +165,7 @@ void Game::slapShip(int p, sf::Vector2f from) {
     m_audio.play(Sfx::ExplodeS, 90.f, 1.6f);
     s.vel = norm(s.pos - from) * 750.f;
     shake(0.5f);
+    usePlayer(p);
     m_armor = 0;   // the slap knocks the armor clean off...
     killShip(p);   // ...and still costs a life (or the shield)
 }

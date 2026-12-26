@@ -148,6 +148,7 @@ void Game::updateViruses(float dt) {
             if (!s.alive || len(s.pos - v.pos) > s.r + 16.f) continue;
             v.dead = true;
             if (!shipVulnerable(p)) { sparks(v.pos, 10, sf::Color(120, 255, 120), 160, 0.3f); break; }
+            usePlayer(p);
             if (m_shieldT > 0.f) {
                 popup(s.pos + sf::Vector2f{0.f, -36.f}, "FIREWALL BLOCKED IT!", sf::Color(80, 255, 255), 12, 1.2f);
                 sparks(v.pos, 20, sf::Color(80, 255, 255), 260, 0.4f);

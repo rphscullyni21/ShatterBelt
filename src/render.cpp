@@ -744,7 +744,7 @@ void Game::drawWorld() {
                 body = mix(sf::Color(255, 230, 140), sf::Color::White, 0.5f + 0.5f * std::sin(m_time * 12.f));
             }
             drawShipShape(m_shipMain, m_shipFx, s.pos, s.angle, s.r, body, a, skin);
-            if (m_shieldT > 0.f && (m_shieldT > 3.f || std::fmod(m_shieldT, 0.25f) < 0.15f)) {
+            if (float sh = shieldOf(p); sh > 0.f && (sh > 3.f || std::fmod(sh, 0.25f) < 0.15f)) {
                 float rr = s.r + 12.f + 2.f * std::sin(m_time * 8.f);
                 gfx::ring(m_shipFx, s.pos, rr, 3.f, sf::Color(80, 255, 255, 190), 32);
                 gfx::glow(m_shipFx, s.pos, rr * 1.4f, sf::Color(80, 255, 255, 35));
@@ -944,7 +944,7 @@ void Game::drawWorld() {
 void Game::drawHud() {
     // ---- shapes first
     for (int i = 0; i < (versus() ? 0 : std::min(m_lives, 10)); i++) drawShipShape(m_top, m_top, {32.f + i * 26.f, 102.f}, -90.f, 8.f, sf::Color::White, 255.f);
-    for (int i = 0; i < m_armor; i++) {   // HULL PLATING armor pips after the lives
+    for (int i = 0; i < (versus() ? 0 : m_armor); i++) {   // HULL PLATING armor pips after the lives
         sf::Vector2f c{32.f + std::min(m_lives, 10) * 26.f + 8.f + i * 18.f, 102.f};
         gfx::poly(m_top, c, {{0.f, -1.f}, {0.9f, -0.5f}, {0.9f, 0.4f}, {0.f, 1.f}, {-0.9f, 0.4f}, {-0.9f, -0.5f}}, 0.f, 7.f, sf::Color(255, 190, 90), sf::Color(200, 120, 40));
     }
@@ -1035,7 +1035,7 @@ void Game::drawHud() {
         text(std::string(name) + " " + std::to_string(static_cast<int>(std::ceil(t))), {24.f, by}, 10, c, 0.f, 2.f);
         by -= 20.f;
     };
-    buff("SHIELD", m_shieldT, sf::Color(80, 255, 255));
+    if (!versus()) buff("SHIELD", m_shieldT, sf::Color(80, 255, 255));
     buff("TIME WARP", m_warpT, sf::Color(130, 160, 255));
     buff("MEGA SHIP", m_megaT, sf::Color(255, 120, 220));
     buff("DRONES", m_droneT, sf::Color(170, 255, 200));
@@ -1851,5 +1851,12 @@ void Game::drawVersusHud() {
     for (int i = 0; i < m_vsLives[0]; i++) drawShipShape(va, va, {32.f + i * 26.f, 80.f}, -90.f, 8.f, sf::Color::White, 255.f, m_save.skin);
     for (int i = 0; i < m_vsLives[1]; i++) drawShipShape(va, va, {W - 32.f - i * 26.f, 214.f}, -90.f, 8.f, sf::Color::White, 255.f, m_save.skin2);
     m_scene.draw(va);
+    for (int q = 0; q < 2; q++) {   // each pilot's own armor and shield, under their lives
+        float x = q == 0 ? 24.f : W - 24.f, y = q == 0 ? 104.f : 238.f;
+        std::string st;
+        if (armorOf(q) > 0) st += "ARMOR " + std::to_string(armorOf(q));
+        if (shieldOf(q) > 0.f) st += std::string(st.empty() ? "" : "  ") + "SHIELD " + std::to_string(static_cast<int>(std::ceil(shieldOf(q))));
+        if (!st.empty()) text(st, {x, y}, 8, sf::Color(80, 255, 255), q == 0 ? 0.f : 1.f, 2.f);
+    }
     text("KILLS  " + std::to_string(m_vsKills[0]) + " - " + std::to_string(m_vsKills[1]), {W / 2, 80.f}, 10, sf::Color(255, 120, 90), 0.5f, 2.f);
 }

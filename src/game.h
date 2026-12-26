@@ -715,6 +715,20 @@ private:
     int m_firingPlayer = -1, m_scorer = 0;
     bool versus() const { return m_versus && m_nPlayers == 2 && !m_demo; }
     void drawVersusHud();
+    // versus: each pilot has their own shield and armor. The active pilot's values live in
+    // m_shieldT / m_armor (so all the existing code just works); the other pilot's wait here.
+    int m_activeP = 0;
+    float m_pShield[2] = {0.f, 0.f};
+    int m_pArmor[2] = {0, 0};
+    void usePlayer(int p) {
+        if (!versus() || p < 0 || p > 1 || p == m_activeP) return;
+        m_pShield[m_activeP] = m_shieldT; m_pArmor[m_activeP] = m_armor;
+        m_activeP = p;
+        m_shieldT = m_pShield[p]; m_armor = m_pArmor[p];
+    }
+    float shieldOf(int p) const { return !versus() || p == m_activeP ? m_shieldT : m_pShield[std::clamp(p, 0, 1)]; }
+    int armorOf(int p) const { return !versus() || p == m_activeP ? m_armor : m_pArmor[std::clamp(p, 0, 1)]; }
+    int shipIndex(const Ship& s) const { return static_cast<int>(&s - &m_ships[0]); }
     bool challengeWave(int n) const;
     void startChallenge();
     void takeWarp();

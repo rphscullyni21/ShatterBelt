@@ -158,6 +158,9 @@ void Game::newRun(bool demo) {
     m_shoutT = 0.f;
     m_entering = false; m_newRank = -1;
     if (up(Upg::AutoShield)) m_shieldT = 20.f;
+    m_activeP = 0;
+    m_pShield[0] = m_pShield[1] = m_shieldT;
+    m_pArmor[0] = m_pArmor[1] = m_armor;
     m_audio.music(Track::Main, 55.f);
     resetRound6();
     startWave(std::max(1, m_opt.startWave));
@@ -245,10 +248,13 @@ void Game::startWave(int n) {
     m_meteorT = 0.f;
     m_ufoT = frand(14.f, 24.f);
     m_subBanner.clear();
-    if (m_perks.waveShield) m_shieldT = std::max(m_shieldT, 8.f);
-    m_armor = std::max(m_armor, up(Upg::Hull) + m_perks.L(Perk::ArmorPlate));   // health-pack plating carries over
-    if (hasAlly(AllyKind::Barnaby)) m_armor++;
-    m_armor = std::min(m_armor, MAX_ARMOR);
+    for (int vp = 0; vp < (versus() ? 2 : 1); vp++) {   // versus: both pilots get their wave refit
+        usePlayer(vp);
+        if (m_perks.waveShield) m_shieldT = std::max(m_shieldT, 8.f);
+        m_armor = std::max(m_armor, up(Upg::Hull) + m_perks.L(Perk::ArmorPlate));   // health-pack plating carries over
+        if (hasAlly(AllyKind::Barnaby)) m_armor++;
+        m_armor = std::min(m_armor, MAX_ARMOR);
+    }
     if (hasSkill(SkillKind::BombPockets)) m_bombs = std::min(MAX_BOMBS, m_bombs + 1);
     m_ads.clear(); m_adBreak = -1; m_clearTime = 2.6f;
     if (!m_demo && m_nPlayers == 2 && n >= 5) unlock(Ach::TeamPlayer);
@@ -763,6 +769,7 @@ void Game::updatePlaying(float dt) {
     // ---- timers
     if (m_weaponT > 0.f && (m_weaponT -= dt) <= 0.f) { m_weapon = Weapon::Blaster; popup(focusPos(), "POWER DOWN", sf::Color(160, 160, 160), 12); }
     m_shieldT = std::max(0.f, m_shieldT - dt);
+    if (versus()) m_pShield[1 - m_activeP] = std::max(0.f, m_pShield[1 - m_activeP] - dt);
     m_warpT = std::max(0.f, m_warpT - dt);
     m_megaT = std::max(0.f, m_megaT - dt);
     m_droneT = std::max(0.f, m_droneT - dt);
@@ -1225,6 +1232,7 @@ void Game::fire(int p) {
 }
 
 void Game::killShip(int p) {
+    usePlayer(p);
     Ship& s = m_ships[p];
     // Hazards call this every frame they overlap the ship, so nothing visible may happen
     // before the vulnerability check (it used to spam "OOF!" bursts during invulnerability).
@@ -1292,6 +1300,7 @@ void Game::killShip(int p) {
 }
 
 void Game::respawnShip(int p) {
+    usePlayer(p);
     Ship s;
     s.invuln = RESPAWN_INVULN;
     s.active = true;
@@ -2298,7 +2307,7 @@ void Game::updateWorld(float dt, float wdt) {
         b.pos += b.vel * dt;
         wrap(b.pos, 24.f);
         for (int p = 0; p < m_nPlayers; p++)
-            if (m_ships[p].alive && len(wrapDelta(b.pos, m_ships[p].pos)) < m_ships[p].r + 22.f) { openLoot(b); break; }
+            if (m_ships[p].alive && len(wrapDelta(b.pos, m_ships[p].pos)) < m_ships[p].r + 22.f) { usePlayer(p); openLoot(b); break; }
     }
     std::erase_if(m_loot, [](const LootBox& b) { return b.dead; });
     for (auto& pr : m_prizes) {
@@ -2310,7 +2319,7 @@ void Game::updateWorld(float dt, float wdt) {
         wrap(pr.pos, 16.f);
         Ship& s = nearestShip(pr.pos);
         if (m_opt.prizeTest && pr.t > 2.5f) pr.vel = norm(s.pos - pr.pos) * 250.f;   // test hook: deliver it
-        if (s.alive && len(wrapDelta(pr.pos, s.pos)) < s.r + 20.f) takePrize(pr);
+        if (s.alive && len(wrapDelta(pr.pos, s.pos)) < s.r + 20.f) { usePlayer(shipIndex(s)); takePrize(pr); }
     }
     std::erase_if(m_prizes, [](const Prize& p) { return p.dead; });
 
@@ -2325,7 +2334,7 @@ void Game::updateWorld(float dt, float wdt) {
             sf::Vector2f d = wrapDelta(p.pos, s.pos);
             float l = len(d);
             if (l < 150.f * (1.f + 0.5f * up(Upg::Magnet)) + s.r) p.vel += norm(d) * 900.f * dt;
-            if (l < s.r + 16.f) collect(p);
+            if (l < s.r + 16.f) { usePlayer(shipIndex(s)); collect(p); }
         }
         p.pos += p.vel * dt;
         wrap(p.pos, 16.f);
@@ -2381,6 +2390,7 @@ void Game::collisions() {
             for (int p = 0; p < m_nPlayers && !b.dead; p++) {
                 Ship& s = m_ships[p];
                 if (s.alive && len2(b.pos - s.pos) < (s.r + b.r) * (s.r + b.r)) {
+                    usePlayer(p);
                     if (shipVulnerable(p) || (m_shieldT > 0.f && s.invuln <= 0.f)) killShip(p);
                     if (s.invuln <= 0.f || ram) { b.dead = true; sparks(b.pos, 6, b.col, 200, 0.3f); }
                 }
