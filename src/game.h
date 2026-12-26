@@ -715,6 +715,10 @@ private:
     int m_firingPlayer = -1, m_scorer = 0;
     bool versus() const { return m_versus && m_nPlayers == 2 && !m_demo; }
     void drawVersusHud();
+    // a new backdrop every wave: random pixel planets, moons, a galaxy, a comet (drawScenery)
+    unsigned m_bgSeed = 1;
+    float m_bgT0 = -10.f, m_bgHue = 0.f;
+    void drawScenery();
     // versus: each pilot has their own shield and armor. The active pilot's values live in
     // m_shieldT / m_armor (so all the existing code just works); the other pilot's wait here.
     int m_activeP = 0;

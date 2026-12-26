@@ -10,6 +10,9 @@
 #include "tables.h"
 #include "util.h"
 
+static void pixelPlanet(gfx::VA& va, sf::Vector2f c, float r, float px, sf::Color dark, sf::Color mid, sf::Color light,
+                        float bands, float spin, sf::Color ringCol);
+
 using namespace util;
 
 namespace {
@@ -459,7 +462,7 @@ void Game::drawWorld() {
 
     // ---- nebula and stars
     static const struct { float x, y, r, h; } NEB[] = {{200, 160, 420, 250}, {1050, 540, 480, 290}, {760, 120, 300, 200}, {380, 620, 360, 320}, {1150, 140, 260, 220}};
-    for (auto& n : NEB) gfx::glow(m_bg, {n.x, n.y}, n.r, hsv(n.h + (disco || m_odT > 0 ? m_time * 120.f : 0.f), 0.7f, 1.f, 16.f), 36);
+    for (auto& n : NEB) gfx::glow(m_bg, {n.x, n.y}, n.r, hsv(n.h + (playing ? m_bgHue : 0.f) + (disco || m_odT > 0 ? m_time * 120.f : 0.f), 0.7f, 1.f, 16.f), 36);
     for (auto& st : m_stars) {
         float b = (0.35f + 0.65f * st.depth) * (0.7f + 0.3f * std::sin(m_time * 3.f + st.tw));
         float sz = 0.8f + st.depth * 1.6f;
@@ -468,6 +471,8 @@ void Game::drawWorld() {
         if (m_odT > 0.f) gfx::line(m_bg, p, p - camVel * 0.04f * st.depth - sf::Vector2f{12.f * st.depth, 0}, sz, c, util::alpha(c, 0));
         else gfx::rect(m_bg, p, {sz, sz}, c);
     }
+
+    if (playing && !m_set.calm) drawScenery();
 
     // ---- gravity well
     if (has(Mutator::GravityWell) && playing) {
@@ -1328,7 +1333,7 @@ void Game::drawBossCutscene() {
 // shaded in four tones with an ordered dither, like hand-drawn 8-bit sprite art. Bands run
 // across it, and an optional ring is split so its back half passes behind the planet.
 static void pixelPlanet(gfx::VA& va, sf::Vector2f c, float r, float px, sf::Color dark, sf::Color mid, sf::Color light,
-                        float bands, float spin, sf::Color ringCol = sf::Color::Transparent) {
+                        float bands, float spin, sf::Color ringCol) {
     const float ringIn = 1.38f, ringOut = 1.95f, ringFlat = 0.26f;
     const bool ring = ringCol.a > 0;
     const float bayer[4] = {0.f, 0.5f, 0.75f, 0.25f};
@@ -1390,9 +1395,9 @@ void Game::drawTitle() {
         }
     }
     // the scenery: a big banded gas giant rising from the bottom left, a ringed planet top right
-    pixelPlanet(m_top, {140.f, 640.f}, 200.f, 8.f, {44, 26, 80}, {78, 42, 112}, {128, 74, 136}, 9.f, m_time * 0.15f);
+    pixelPlanet(m_top, {140.f, 640.f}, 200.f, 8.f, {44, 26, 80}, {78, 42, 112}, {128, 74, 136}, 9.f, m_time * 0.15f, sf::Color::Transparent);
     pixelPlanet(m_top, {1120.f, 190.f}, 52.f, 6.f, {110, 54, 30}, {170, 92, 40}, {225, 150, 70}, 14.f, 0.f, {120, 110, 150});
-    pixelPlanet(m_top, {1000.f, 110.f}, 12.f, 4.f, {60, 80, 110}, {100, 130, 160}, {170, 200, 220}, 3.f, 0.f);   // a small moon
+    pixelPlanet(m_top, {1000.f, 110.f}, 12.f, 4.f, {60, 80, 110}, {100, 130, 160}, {170, 200, 220}, 3.f, 0.f, sf::Color::Transparent);   // a small moon
 
     // header strip: pilot level on the left, hi-score in the middle, shards on the right
     gfx::rect(m_top, {0.f, 0.f}, {W, 46.f}, sf::Color(6, 4, 20, 235));
@@ -1859,4 +1864,68 @@ void Game::drawVersusHud() {
         if (!st.empty()) text(st, {x, y}, 8, sf::Color(80, 255, 255), q == 0 ? 0.f : 1.f, 2.f);
     }
     text("KILLS  " + std::to_string(m_vsKills[0]) + " - " + std::to_string(m_vsKills[1]), {W / 2, 80.f}, 10, sf::Color(255, 120, 90), 0.5f, 2.f);
+}
+
+// Every wave gets its own backdrop, built from the wave's seed: one or two pixel-art planets
+// (some ringed), a few moons, maybe a distant galaxy or a comet crawling across. It's all drawn
+// dim and behind everything, so it never reads as something you can crash into.
+void Game::drawScenery() {
+    std::mt19937 rng(m_bgSeed);
+    auto R = [&](int a, int b) { return std::uniform_int_distribution<int>(a, b)(rng); };
+    auto F = [&](float a, float b) { return std::uniform_real_distribution<float>(a, b)(rng); };
+    float fade = std::clamp((m_time - m_bgT0) / 2.5f, 0.f, 1.f);
+    auto dimC = [&](sf::Color c, float k = 0.5f) { return mix(sf::Color(5, 6, 14), c, k * fade); };
+    static const sf::Color PAL[8][3] = {
+        {{52, 30, 92}, {92, 48, 128}, {150, 86, 150}},     // violet gas giant
+        {{110, 54, 30}, {170, 92, 40}, {225, 150, 70}},    // rust
+        {{20, 70, 80}, {40, 120, 120}, {110, 190, 170}},   // teal ocean
+        {{90, 24, 30}, {150, 50, 50}, {220, 110, 90}},     // red desert
+        {{50, 70, 110}, {90, 130, 170}, {180, 210, 230}},  // ice
+        {{30, 70, 40}, {60, 120, 60}, {140, 190, 110}},    // jungle
+        {{90, 80, 50}, {150, 130, 80}, {215, 195, 140}},   // sand
+        {{100, 40, 80}, {160, 70, 120}, {230, 140, 180}},  // candy
+    };
+    gfx::VA va{sf::PrimitiveType::Triangles};
+    // a distant spiral galaxy
+    if (R(0, 9) < 4) {
+        sf::Vector2f g{F(150.f, W - 150.f), F(100.f, H - 100.f)};
+        float tilt = F(0.35f, 0.7f), rot = F(0.f, 6.28f), hue = F(0.f, 360.f);
+        for (int i = 0; i < 140; i++) {
+            float t = i / 140.f, arm = (i % 2) * PI;
+            float a = rot + arm + t * 7.f, rr = 6.f + t * 70.f;
+            sf::Vector2f p{std::cos(a) * rr, std::sin(a) * rr * tilt};
+            gfx::rect(va, g + p, {2.f, 2.f}, hsv(hue + t * 40.f, 0.4f, 1.f, 70.f * fade * (1.f - t * 0.6f)));
+        }
+        gfx::glow(va, g, 26.f, hsv(hue, 0.3f, 1.f, 40.f * fade));
+    }
+    // planets: usually one big one hanging off an edge, sometimes a second smaller one
+    int planets = R(1, 2);
+    for (int i = 0; i < planets; i++) {
+        float r = i == 0 ? F(90.f, 190.f) : F(35.f, 70.f);
+        sf::Vector2f c;
+        if (i == 0) {   // the big one sits partly off screen so it frames the play area
+            int edge = R(0, 3);
+            c = edge == 0 ? sf::Vector2f{F(-r * 0.4f, r * 0.3f), F(r, H - r)} : edge == 1 ? sf::Vector2f{W + F(-r * 0.3f, r * 0.4f), F(r, H - r)}
+              : edge == 2 ? sf::Vector2f{F(r, W - r), H + F(-r * 0.3f, r * 0.4f)} : sf::Vector2f{F(r, W - r), F(-r * 0.4f, r * 0.3f)};
+        } else c = {F(120.f, W - 120.f), F(90.f, H - 90.f)};
+        const auto& pal = PAL[R(0, 7)];
+        bool ringed = R(0, 9) < 4;
+        sf::Color ring = ringed ? dimC(PAL[R(0, 7)][2], 0.45f) : sf::Color::Transparent;
+        float px = r > 120.f ? 8.f : r > 60.f ? 6.f : 4.f;
+        pixelPlanet(va, c, r, px, dimC(pal[0]), dimC(pal[1]), dimC(pal[2]), F(3.f, 14.f), F(0.f, 6.f), ring);
+    }
+    // moons
+    for (int i = 0, n = R(0, 3); i < n; i++) {
+        const auto& pal = PAL[R(0, 7)];
+        pixelPlanet(va, {F(60.f, W - 60.f), F(60.f, H - 60.f)}, F(6.f, 14.f), 2.f, dimC(pal[0]), dimC(pal[1]), dimC(pal[2]), 2.f, 0.f, sf::Color::Transparent);
+    }
+    // a comet crawling across the whole wave
+    if (R(0, 9) < 3) {
+        sf::Vector2f a{F(-200.f, W + 200.f), -60.f}, b{F(-200.f, W + 200.f), H + 60.f};
+        float t = std::fmod((m_time - m_bgT0) / 45.f + F(0.f, 1.f), 1.f);
+        sf::Vector2f p = a + (b - a) * t, d = norm(b - a);
+        gfx::line(va, p, p - d * 90.f, 3.f, sf::Color(200, 230, 255, u8(110 * fade)), sf::Color(120, 160, 255, 0));
+        gfx::rect(va, p - sf::Vector2f{2.f, 2.f}, {4.f, 4.f}, sf::Color(230, 245, 255, u8(160 * fade)));
+    }
+    m_scene.draw(va);
 }

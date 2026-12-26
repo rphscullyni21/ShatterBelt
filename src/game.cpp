@@ -242,6 +242,9 @@ void Game::startWave(int n) {
     m_tookDamage = false;
     m_waveRocks = 0;
     m_waveTime = 0.f;
+    m_bgSeed = static_cast<unsigned>(irand(1, 1 << 30));   // fresh scenery for every wave
+    m_bgT0 = m_time;
+    m_bgHue = frand(-70.f, 70.f);
     m_chalWave = false; m_chalOn = false; m_chal.clear();
     m_warpHoles.clear();
     m_muts = 0;
