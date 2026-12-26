@@ -344,7 +344,7 @@ unsigned Game::dailyMutators() const {
 // ======================================================================= achievements
 
 void Game::unlock(Ach a) {
-    if (m_demo) return;
+    if (m_demo || gameplayCheats()) return;   // no achievements while a gameplay cheat is on
     unsigned bit = 1u << static_cast<unsigned>(a);
     if (m_save.ach & bit) return;
     m_save.ach |= bit;
@@ -360,6 +360,7 @@ void Game::unlock(Ach a) {
     m_toasts.push_back(std::string(info.name) + "|" + reward);
     if (m_toasts.size() == 1) m_toastT = 0.f;
     m_audio.play(Sfx::Life, 80.f, 1.2f);
+    earnCheat(a);   // the hard ones reveal a cheat code
     writeSave();
 }
 
@@ -697,11 +698,11 @@ void Game::drawScoreboard() {
 
 namespace {
 enum Row { R_DISPLAY, R_RES, R_CRT, R_BLOOM, R_PARTICLES, R_FPS, R_MUSIC, R_SFX, R_BUTTONMAP, R_STEER, R_DEADZONE,
-           R_MOUSEAIM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_WINGMAN, R_REPLAY, R_CALM, R_TALK, R_TALLY, R_BACK };
+           R_MOUSEAIM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_WINGMAN, R_REPLAY, R_CALM, R_TALK, R_TALLY, R_CODE, R_CHEAT0, R_CHEAT1, R_CHEAT2, R_CHEAT3, R_CHEAT4, R_CHEAT5, R_CHEAT6, R_CHEAT7, R_BACK };
 const char* ROW_NAMES[] = {"DISPLAY", "WINDOW SIZE", "CRT FILTER", "BLOOM GLOW", "PARTICLES", "SHOW FPS", "MUSIC VOLUME",
                            "SOUND VOLUME", "BUTTON MAP", "STEERING SPEED", "STICK DEADZONE", "MOUSE CROSSHAIR",
                            "COLOR BLIND FILTER", "SCREEN SHAKE", "SCREEN FLASHES", "COLOR FRINGING", "MOTION BLUR",
-                           "HOW TO PLAY", "POWER-UPS", "THE STORY", "EVOLUTIONS", "GHOST WINGMAN", "INSTANT REPLAY", "REDUCED FLASH MODE", "TRASH TALK", "WAVE RESULTS", "BACK"};
+                           "HOW TO PLAY", "POWER-UPS", "THE STORY", "EVOLUTIONS", "GHOST WINGMAN", "INSTANT REPLAY", "REDUCED FLASH MODE", "TRASH TALK", "WAVE RESULTS", "ENTER A CODE", "", "", "", "", "", "", "", "", "BACK"};
 const char* ROW_TIPS[] = {"F11 ALSO TOGGLES FULLSCREEN", "ONLY USED IN WINDOWED MODE", "SCANLINES AND A CURVED-SCREEN GLOW. F2 TOGGLES",
                           "GLOW AROUND BRIGHT THINGS. TURN OFF IF THE GAME STUTTERS", "LOW = FEWER PARTICLES, FASTER ON OLD PCS",
                           "FRAMES PER SECOND IN THE CORNER", "", "", "CHANGE WHICH KEY OR CONTROLLER BUTTON DOES WHAT",
@@ -715,9 +716,11 @@ const char* ROW_TIPS[] = {"F11 ALSO TOGGLES FULLSCREEN", "ONLY USED IN WINDOWED 
                           "KEEPS THE LAST 12 SECONDS SO YOU CAN WATCH AND SAVE THEM AS A GIF AFTER A RUN",
                           "FAR FEWER AND SOFTER LIGHTS, CALMER COLORS, NO STROBES. NOT A MEDICAL GUARANTEE",
                           "HOW RUDE BOSSES, ALLIES AND DEBBIE ARE. FILTHY SWEARS, CLEAN BLEEPS THEM, OFF SHUTS THEM UP",
-                          "THE BONUS TALLY AFTER EACH WAVE. OFF = A QUICK BANNER AND STRAIGHT ON TO THE NEXT WAVE", ""};
-const char* TAB_NAMES[] = {"VIDEO", "AUDIO", "CONTROLS", "GAMEPLAY", "ACCESS.", "GUIDE"};
-constexpr int TAB_COUNT = 6;
+                          "THE BONUS TALLY AFTER EACH WAVE. OFF = A QUICK BANNER AND STRAIGHT ON TO THE NEXT WAVE",
+                          "GOT A CODE? TYPE IT IN. NO, WE WON'T TELL YOU ANY", "", "", "", "", "", "", "", "", ""};
+const char* TAB_NAMES[] = {"VIDEO", "AUDIO", "CONTROLS", "GAMEPLAY", "ACCESS.", "GUIDE", "CHEATS"};
+constexpr int TAB_COUNT = 7;
+static_assert(R_CHEAT7 - R_CHEAT0 + 1 == CHEAT_COUNT, "one settings row per cheat");
 static_assert(std::size(ROW_NAMES) == R_BACK + 1 && std::size(ROW_TIPS) == R_BACK + 1, "every settings row needs a name and a tip");
 }  // namespace
 
@@ -728,7 +731,13 @@ std::vector<int> Game::settingRows() const {
         case 2: return {R_BUTTONMAP, R_STEER, R_DEADZONE, R_MOUSEAIM, R_BACK};
         case 3: return {R_TALK, R_TALLY, R_WINGMAN, R_REPLAY, R_BACK};
         case 4: return {R_CALM, R_FILTER, R_SHAKE, R_FLASH, R_ABERR, R_BLUR, R_BACK};
-        default: return {R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_BACK};
+        case 5: return {R_HOWTO, R_POWERUPS, R_STORY, R_EVOS, R_BACK};
+        default: {   // CHEATS: the code box, then only the cheats you've found
+            std::vector<int> rows = {R_CODE};
+            for (int i = 0; i < CHEAT_COUNT; i++) if ((m_save.cheatsFound >> i) & 1u) rows.push_back(R_CHEAT0 + i);
+            rows.push_back(R_BACK);
+            return rows;
+        }
     }
 }
 
@@ -741,6 +750,7 @@ void Game::openSettings(State back) {
 }
 
 std::string Game::settingValue(int row) const {
+    if (row >= R_CHEAT0 && row <= R_CHEAT7) return cheat(static_cast<Cheat>(row - R_CHEAT0)) ? "ON" : "OFF";
     auto onoff = [](bool b) { return std::string(b ? "ON" : "OFF"); };
     switch (row) {
         case R_DISPLAY: return m_set.fullscreen ? "FULLSCREEN" : "WINDOWED";
@@ -763,6 +773,7 @@ std::string Game::settingValue(int row) const {
         case R_WINGMAN: return onoff(m_set.wingman);
         case R_REPLAY: return onoff(m_set.replay);
         case R_TALLY: return onoff(m_set.tally);
+        case R_CODE: return "";
         case R_TALK: return m_set.talk == 0 ? "FILTHY" : m_set.talk == 1 ? "CLEAN #@$%!" : "OFF";
         case R_BUTTONMAP: case R_HOWTO: case R_POWERUPS: case R_STORY: case R_EVOS: return "OPEN >";
         default: return "";
@@ -820,6 +831,9 @@ void Game::settingsKey(sf::Keyboard::Key k) {
         case R_WINGMAN: m_set.wingman = !m_set.wingman; break;
         case R_REPLAY: m_set.replay = !m_set.replay; break;
         case R_TALLY: m_set.tally = !m_set.tally; break;
+        case R_CODE: if (ok || right) openCheatEntry(); return;
+        case R_CHEAT0: case R_CHEAT1: case R_CHEAT2: case R_CHEAT3: case R_CHEAT4: case R_CHEAT5: case R_CHEAT6: case R_CHEAT7:
+            toggleCheat(rows[m_setSel] - R_CHEAT0); return;
         case R_TALK: step(m_set.talk, 0, 2, 1); break;
         case R_BUTTONMAP:
             if (!ok && !right) return;
@@ -851,7 +865,7 @@ void Game::drawSettings() {
         gfx::rect(m_top, {200.f + t * tabW + 2.f, 108.f}, {tabW - 4.f, 36.f}, c);
         hit(sf::FloatRect({200.f + t * tabW, 108.f}, {tabW, 36.f}), 450 + t);
     }
-    const float top = 196.f, rowH = 46.f;
+    const float top = 196.f, rowH = n > 8 ? 38.f : 46.f;
     gfx::rect(m_top, {204.f, top + m_setSel * rowH - 19.f}, {W - 408.f, 38.f}, sf::Color(255, 140, 0, 50));
     gfx::rect(m_top, {204.f, top + m_setSel * rowH - 19.f}, {4.f, 38.f}, sf::Color(255, 140, 0));
     for (int i = 0; i < n; i++) {
@@ -874,13 +888,23 @@ void Game::drawSettings() {
         sf::Color c = sel ? sf::Color::White : sf::Color(190, 190, 210);
         if (r == R_BACK) text("BACK", {W / 2, y}, 14, sel ? sf::Color(255, 140, 0) : c, 0.5f);
         else {
-            text(ROW_NAMES[r], {240.f, y}, 12, c, 0.f);
-            bool arrows = sel && r != R_BUTTONMAP && r != R_HOWTO && r != R_POWERUPS && r != R_STORY && r != R_EVOS && r != R_MUSIC && r != R_SFX;
+            bool cheatRow = r >= R_CHEAT0 && r <= R_CHEAT7;
+            text(cheatRow ? CHEATS[r - R_CHEAT0].name : ROW_NAMES[r], {240.f, y}, 12, cheatRow && CHEATS[r - R_CHEAT0].gameplay ? sf::Color(255, 150, 130) : c, 0.f);
+            bool arrows = sel && r != R_BUTTONMAP && r != R_CODE && r != R_HOWTO && r != R_POWERUPS && r != R_STORY && r != R_EVOS && r != R_MUSIC && r != R_SFX;
             text((arrows ? "< " : "") + settingValue(r) + (arrows ? " >" : ""), {W - 240.f, y}, 12, sf::Color(150, 235, 255), 1.f);
         }
         hit(sf::FloatRect({204.f, y - 21.f}, {W - 408.f, 42.f}), 400 + i);
     }
-    text(ROW_TIPS[rows[m_setSel]], {W / 2, 590.f}, 8, sf::Color(140, 140, 165), 0.5f);
+    {
+        int r = rows[m_setSel];
+        std::string tip = ROW_TIPS[r];
+        if (r >= R_CHEAT0 && r <= R_CHEAT7) {
+            const auto& ch = CHEATS[r - R_CHEAT0];
+            tip = std::string(ch.desc) + (ch.gameplay ? ". WHILE IT'S ON: NO HIGH SCORES, NO ACHIEVEMENTS" : ". JUST FOR LOOKS: SCORES STILL COUNT");
+        }
+        if (m_setTab == 6 && rows.size() == 2) tip = "NO CHEATS FOUND YET. HARD ACHIEVEMENTS GIVE YOU CODES. OR START GUESSING";
+        text(tip, {W / 2, 590.f}, 8, sf::Color(140, 140, 165), 0.5f);
+    }
     std::string hint = m_padLast ? std::string("UP/DOWN SELECT   LEFT/RIGHT CHANGE   ") + padName(PAD_LB) + "/" + padName(PAD_RB) + " TABS   " + padName(PAD_EAST) + " BACK"
                                  : "UP/DOWN SELECT   LEFT/RIGHT CHANGE   TAB OR Q/E SWITCH TABS   ESC BACK   (MOUSE WORKS TOO)";
     text(hint, {W / 2, 670.f}, 8, sf::Color(150, 150, 170), 0.5f);
@@ -1201,6 +1225,8 @@ void Game::loadSave() {
         else if (key == "ads") in >> m_save.adsClosed;
         else if (key == "viruses") in >> m_save.virusesDeleted;
         else if (key == "googly") { int g = 0; in >> g; m_googly = g != 0; }
+        else if (key == "cheats") in >> m_save.cheatsFound;
+        else if (key == "cheaton") in >> m_save.cheatsOn;
         else if (key == "up") { for (auto& u : m_save.up) if (!(in >> u)) break; }
         else if (key == "owned") {
             int o = 0;
@@ -1219,13 +1245,15 @@ void Game::loadSave() {
         *c = std::clamp(*c, 0L, SAVE_COUNTER_MAX);
     m_save.ach &= (1u << static_cast<int>(Ach::COUNT)) - 1u;
     m_save.bossesBeaten &= (1u << BOSS_KINDS) - 1u;
+    m_save.cheatsFound &= (1u << CHEAT_COUNT) - 1u;
+    m_save.cheatsOn &= m_save.cheatsFound;
     m_save.lifetimeShards = std::max(m_save.lifetimeShards, m_save.shards);
 }
 
 void Game::writeSave() {
     std::ostringstream f;
     f << "shards " << m_save.shards << "\nskin " << m_save.skin << "\nskin2 " << m_save.skin2 << "\nach " << m_save.ach
-      << "\nkills " << m_save.lifetimeKills << "\nod " << m_save.lifetimeOd << "\nlifetime " << m_save.lifetimeShards << "\nxp " << m_save.xp << "\nwormhole " << m_save.wormhole << "\nbosses " << m_save.bossesBeaten << "\nads " << m_save.adsClosed << "\nviruses " << m_save.virusesDeleted << "\ngoogly " << (m_googly ? 1 : 0) << "\nup";
+      << "\nkills " << m_save.lifetimeKills << "\nod " << m_save.lifetimeOd << "\nlifetime " << m_save.lifetimeShards << "\nxp " << m_save.xp << "\nwormhole " << m_save.wormhole << "\nbosses " << m_save.bossesBeaten << "\nads " << m_save.adsClosed << "\nviruses " << m_save.virusesDeleted << "\ngoogly " << (m_googly ? 1 : 0) << "\ncheats " << m_save.cheatsFound << "\ncheaton " << m_save.cheatsOn << "\nup";
     for (int u : m_save.up) f << ' ' << u;
     f << "\nowned";
     for (bool o : m_save.owned) f << ' ' << (o ? 1 : 0);

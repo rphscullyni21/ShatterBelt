@@ -139,6 +139,7 @@ void Game::newRun(bool demo) {
     if (m_set.difficulty == 3 && m_opt.lives == START_LIVES) m_lives = 1;
     else m_lives = std::min(maxLives(), baseLives + (m_nPlayers == 2 ? 1 : 0) + (m_mode == Mode::BossRush ? 2 : 0));
     if (m_opt.lives != START_LIVES && m_opt.lives > maxLives()) m_lives = m_opt.lives;   // test flag --lives can go past the cap
+    if (cheat(Cheat::NineLives) && !versus()) m_lives = 9;
     if (versus()) m_lives = m_vsLives[0] + m_vsLives[1];
     m_armor = up(Upg::Hull); m_bombs = START_BOMBS + up(Upg::BombBay);
     m_shards.clear(); m_runShards = 0; m_banked = false; m_portals.clear();
@@ -335,6 +336,7 @@ void Game::handleEvent(const sf::Event& ev) {
     if (ev.is<sf::Event::Resized>()) { updateLetterbox(); return; }
 
     if (const auto* te = ev.getIf<sf::Event::TextEntered>()) {
+        if (m_state == State::Cheats) { cheatText(te->unicode); return; }
         if (m_state == State::GameOver && m_entering) {
             char32_t c = te->unicode;
             if (c >= 'a' && c <= 'z') c = c - 'a' + 'A';
@@ -423,6 +425,9 @@ void Game::onKey(sf::Keyboard::Key k) {
             break;
         case State::Continue:
             continueKey(k);
+            break;
+        case State::Cheats:
+            cheatKey(k);
             break;
         case State::Event:
             eventKey(k);
@@ -1001,7 +1006,7 @@ void Game::updateShip(int p, float dt, const Input& inRaw) {
     s.extraGunT = std::max(0.f, s.extraGunT - dt);
     s.fireCd -= dt;
 
-    float targetR = SHIP_RADIUS * (m_megaT > 0.f ? 3.f : 1.f);
+    float targetR = SHIP_RADIUS * (m_megaT > 0.f ? 3.f : 1.f) * (cheat(Cheat::Tiny) ? 0.55f : 1.f);   // SHRINK RAY cheat
     s.r += (targetR - s.r) * std::min(1.f, dt * 6.f);
 
     const float lag = infected(VirusKind::Lag, p) ? 0.45f : 1.f;   // LAG.DLL virus
@@ -1130,6 +1135,7 @@ void Game::spawnBullet(sf::Vector2f pos, sf::Vector2f vel, BulletKind kind, sf::
     Bullet b;
     b.pos = pos; b.vel = vel; b.kind = kind; b.col = col; b.life = life; b.r = r; b.dmg = dmg; b.pierce = pierce;
     b.owner = m_firingPlayer;
+    if (cheat(Cheat::Rainbow) && kind != BulletKind::Enemy && kind != BulletKind::Chunk) b.col = hsv(frand(0.f, 360.f), 0.7f, 1.f);
     if (kind == BulletKind::Enemy || kind == BulletKind::Chunk) b.vel *= diff().enemyShots;
     if (kind != BulletKind::Enemy && kind != BulletKind::Chunk) b.dmg *= m_firingGhost ? ghostPower() : m_perks.dmg * (m_godT > 0.f ? 2.f : 1.f);
     if ((kind == BulletKind::Photon || kind == BulletKind::Homing) && !m_firingGhost) {   // run perks
@@ -1310,12 +1316,13 @@ void Game::respawnShip(int p) {
     if (m_nPlayers == 2) s.pos = {W / 2 + (p == 0 ? -70.f : 70.f), H / 2};
     m_ships[p] = s;
     if (up(Upg::AutoShield)) m_shieldT = std::max(m_shieldT, 20.f);
+    if (cheat(Cheat::GodSpawn)) m_godT = std::max(m_godT, 10.f);
     m_parts.push_back({s.pos, {0, 0}, 0.5f, 0.5f, 90.f, 1, 0, 0, sf::Color::White, PType::Ring});
     m_audio.play(Sfx::Hyper, 60.f, 0.7f);
 }
 
 void Game::useBomb(int p) {
-    m_bombs--;
+    if (!cheat(Cheat::Bombs)) m_bombs--;
     if (m_boss) trashTalk(Talk::Bomb);
     m_bombWave = 0.f;
     m_bombPos = m_ships[p].pos;
@@ -1375,6 +1382,7 @@ Rock Game::makeRock(int size, RockKind kind, sf::Vector2f pos, sf::Vector2f vel)
         default: r.hp = size == 4 ? 7.f : 1.f;
             if (m_mode == Mode::Arcade && m_wave > 5 && size >= 2) r.hp += static_cast<float>(std::min(3, (m_wave - 1) / 5));   // tougher after each boss
     }
+    if (cheat(Cheat::Paper)) r.hp = 1.f;
     int n = irand(9, 14);
     float jag = kind == RockKind::Gold ? 0.08f : kind == RockKind::Ice ? 0.35f : 0.25f;
     for (int i = 0; i < n; i++) {
@@ -1756,7 +1764,7 @@ void Game::takePrize(Prize& pr) {
             shout("GOD MODE", sf::Color(255, 230, 120));
             popup(pr.pos + sf::Vector2f{0.f, -40.f}, "15 SECONDS OF UNSTOPPABLE", sf::Color(255, 240, 180), 14, 2.f);
             m_flash = 0.8f; m_flashCol = sf::Color(255, 230, 150);
-            m_audio.play(Sfx::Overdrive, 100.f, 0.8f);
+            m_audio.play(Sfx::GodMode, 100.f);
             m_audio.setMusicPitch(1.12f);
             break;
         case PrizeKind::Ghost: {
@@ -2556,7 +2564,7 @@ void Game::addScore(long base, sf::Vector2f at, bool comboKill) {
 
 // Lives are capped (3, or 4 in co-op). Past the cap an extra life becomes a long shield instead.
 void Game::gainLife(sf::Vector2f at) {
-    m_audio.play(Sfx::Life);
+    m_audio.play(Sfx::OneUp, 100.f);
     if (veteran()) {   // a 1UP or a prize on Veteran is only a short shield
         m_shieldT = std::max(m_shieldT, 8.f);
         popup(at + sf::Vector2f{0, -50}, "VETERANS DON'T GET EXTRA LIVES. SHIELD UP", sf::Color(255, 90, 80), 14, 1.6f);
@@ -2648,7 +2656,7 @@ void Game::saveScores() {
 }
 
 bool Game::qualifies(long score) const {
-    return score > 0 && (m_scores.size() < 10 || score > m_scores.back().score);
+    return score > 0 && !gameplayCheats() && (m_scores.size() < 10 || score > m_scores.back().score);   // cheated runs don't make the table
 }
 
 // ======================================================================= currency + hangar

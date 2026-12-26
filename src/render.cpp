@@ -145,6 +145,7 @@ void Game::text(const std::string& s, sf::Vector2f pos, unsigned size, sf::Color
 }
 
 sf::Color Game::rockColor(const Rock& rk) const {
+    if (cheat(Cheat::Cheese) && rk.kind == RockKind::Normal) return {200, 160, 60};   // CHEESE BELT
     if (has(Mutator::Disco)) return hsv(m_time * 140.f + rk.pos.x * 0.3f + rk.pos.y * 0.2f, 0.75f, 0.95f);
     switch (rk.kind) {
         case RockKind::Explosive: return {130, 55, 38};
@@ -379,6 +380,7 @@ void Game::render() {
         }
         case State::GameOver: drawGameOver(); break;
         case State::Continue: drawHud(); drawContinue(); break;
+        case State::Cheats: if (m_cheatBack == State::Settings && m_settingsBack == State::Paused) drawHud(); drawCheatEntry(); break;
         case State::Hangar: drawHangar(); break;
         case State::Achievements: drawAchievements(); break;
         case State::Chart: drawHud(); drawChart(); break;
@@ -503,6 +505,11 @@ void Game::drawWorld() {
         if (r.kind == RockKind::Ice) gfx::glow(m_fx, r.pos, r.r * 1.5f, sf::Color(120, 200, 255, 30));
         if (r.kind == RockKind::Angry) gfx::glow(m_fx, r.pos, r.r * 1.5f, sf::Color(255, 40, 40, 30));
         gfx::poly(m_main, r.pos, r.shape, r.rot, r.r, c, mix(c, sf::Color::White, 0.15f));
+        if (cheat(Cheat::Cheese) && r.kind == RockKind::Normal)   // CHEESE BELT: the holes
+            for (int h = 0; h < 3; h++) {
+                float a = r.rot + h * 127.f + r.size * 40.f;
+                gfx::circle(m_main, r.pos + dir(a) * r.r * (0.25f + 0.2f * h), r.r * (0.16f - 0.03f * h), sf::Color(130, 95, 30), 12);
+            }
         gfx::polyOutline(m_main, r.pos, r.shape, r.rot, r.r, r.size >= 3 ? 2.5f : 2.f, outline);
         if (r.kind == RockKind::Explosive)
             for (size_t i = 0; i < r.shape.size(); i += 3) {
@@ -746,7 +753,11 @@ void Game::drawWorld() {
                     float ang = m_time * 90.f + i * 45.f;
                     gfx::line(m_shipFx, s.pos + dir(ang) * s.r * 1.4f, s.pos + dir(ang) * s.r * (2.6f + 0.6f * std::sin(m_time * 10.f + i)), 3.f, sf::Color(255, 230, 150, 200), sf::Color(255, 200, 80, 0));
                 }
-                body = mix(sf::Color(255, 230, 140), sf::Color::White, 0.5f + 0.5f * std::sin(m_time * 12.f));
+                // the ship flashes through a palette, colour after colour, like an invincible 8-bit hero.
+                // It speeds up in the last 3 seconds so you know it's about to run out.
+                static const sf::Color GOD_PAL[6] = {{255, 80, 80}, {255, 190, 60}, {250, 250, 120}, {90, 240, 120}, {90, 200, 255}, {210, 120, 255}};
+                float rate = m_set.calm || !m_set.flashes ? 3.f : m_godT < 3.f ? 20.f : 10.f;   // gentle in reduced flash mode
+                body = GOD_PAL[static_cast<int>(m_time * rate + p * 3) % 6];
             }
             drawShipShape(m_shipMain, m_shipFx, s.pos, s.angle, s.r, body, a, skin);
             if (float sh = shieldOf(p); sh > 0.f && (sh > 3.f || std::fmod(sh, 0.25f) < 0.15f)) {
@@ -993,6 +1004,7 @@ void Game::drawHud() {
     // ---- text
     const sf::Color dim(150, 150, 170);
     if (versus()) drawVersusHud();
+    if (gameplayCheats() && !m_demo) text("CHEATS ON - NO HIGH SCORES", {W / 2, H - 100.f}, 8, sf::Color(255, 110, 100, 170), 0.5f, 2.f);
     // arcade-style score: a blinking 1UP, and the score padded with dim leading zeros
     long hi = std::max(m_score, m_scores.empty() ? 0L : m_scores.front().score);
     if (!versus() && (m_demo || std::fmod(m_time, 1.f) < 0.65f)) text(m_nPlayers == 2 ? "1UP+2UP" : "1UP", {24.f, 24.f}, 10, sf::Color(235, 80, 70), 0.f, 2.f);
@@ -1551,6 +1563,11 @@ void Game::drawTitle() {
         drawShipShape(ship, ship, sp, -90.f, 30.f, sf::Color::White, 255.f, m_save.skin);
         m_scene.draw(ship);
         text(SKINS[m_save.skin].name, {sp.x, 526.f}, 8, sf::Color(150, 145, 185), 0.5f, 2.f);
+        if (m_idleT > 9.f)   // leave the menu alone and the pilot nods off
+            for (int z = 0; z < 3; z++) {
+                float t = std::fmod(m_time * 0.7f + z * 0.33f, 1.f);
+                text("Z", sp + sf::Vector2f{26.f + t * 30.f, -30.f - t * 50.f}, static_cast<unsigned>(8 + z * 3), sf::Color(200, 200, 255, u8(220.f * (1.f - t))), 0.5f, 2.f);
+            }
     }
 
     {   // the legends and logbook take turns on one ticker line

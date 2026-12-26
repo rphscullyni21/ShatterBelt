@@ -387,6 +387,7 @@ void Game::titleCode(sf::Keyboard::Key k) {
     if (m_codeBuf.size() > 8) m_codeBuf.erase(0, m_codeBuf.size() - 8);
     if (m_codeBuf.size() >= 6 && m_codeBuf.substr(m_codeBuf.size() - 6) == "GOOGLY") {
         m_googly = !m_googly;
+        m_save.cheatsFound |= 1u << static_cast<int>(Cheat::Googly);   // it shows up in Settings > CHEATS from now on
         m_codeBuf.clear();
         m_toasts.push_back(m_googly ? "SECRET FOUND: GOOGLY EYES ON" : "GOOGLY EYES OFF");
         m_audio.play(Sfx::Quack, 90.f);

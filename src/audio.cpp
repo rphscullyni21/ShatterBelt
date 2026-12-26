@@ -431,6 +431,20 @@ void Audio::init() {
     b.clear(); tone(b, 0, Wave::Saw, 800, 40, 0.9f, 0.5f, 2.f); noiseBurst(b, 0, 1.0f, 0.9f, 0.3f, 0.02f, 2.5f); make(Sfx::Hurt, b, 1.2f);
     b.clear(); { int n[] = {72, 76, 79, 84}; for (int i = 0; i < 4; i++) tone(b, i * 0.045f, Wave::Square, midiHz(n[i]), midiHz(n[i]), 0.12f, 0.25f, 4.f); } make(Sfx::Pickup, b);
     b.clear(); { int n[] = {67, 71, 74, 79, 83, 86, 91}; for (int i = 0; i < 7; i++) tone(b, i * 0.07f, Wave::Pulse25, midiHz(n[i]), midiHz(n[i]), 0.25f, 0.25f, 3.f); } make(Sfx::Life, b);
+    // 1UP: a quick bouncy pickup, then a bright held "ding" with a little wobble
+    b.clear();
+    { int n[] = {72, 76, 79, 76, 84}; for (int i = 0; i < 5; i++) tone(b, i * 0.055f, Wave::Square, midiHz(n[i]), midiHz(n[i]), 0.09f, 0.22f, 3.f); }
+    tone(b, 0.3f, Wave::Pulse25, midiHz(88), midiHz(88), 0.45f, 0.24f, 2.2f, 0.004f, 0.015f, 7.f);
+    tone(b, 0.3f, Wave::Sine, midiHz(100), midiHz(100), 0.4f, 0.12f, 4.f);
+    make(Sfx::OneUp, b);
+    // GOD MODE: a rising sweep, a sparkling run up a major pentatonic, and a big chord stab
+    b.clear();
+    tone(b, 0.f, Wave::Tri, 220.f, 1400.f, 0.45f, 0.35f, 0.8f);
+    noiseBurst(b, 0.f, 0.5f, 0.18f, 0.05f, 0.6f, 2.f, true);
+    { int n[] = {72, 74, 76, 79, 81, 84, 86, 88, 91, 93, 96}; for (int i = 0; i < 11; i++) tone(b, 0.12f + i * 0.035f, Wave::Pulse12, midiHz(n[i]), midiHz(n[i]), 0.12f, 0.16f, 3.f); }
+    for (int nn : {60, 64, 67, 72}) tone(b, 0.52f, Wave::Square, midiHz(nn), midiHz(nn), 0.7f, 0.13f, 1.8f, 0.004f, 0.01f, 6.f);
+    noiseBurst(b, 0.52f, 0.6f, 0.3f, 0.5f, 0.1f, 3.f);
+    make(Sfx::GodMode, b);
     b.clear(); tone(b, 0, Wave::Pulse25, 1046, 1046, 0.08f, 0.25f, 5.f); make(Sfx::Combo, b);
     b.clear(); noiseBurst(b, 0, 0.3f, 0.8f, 0.05f, 0.7f, 2.f); tone(b, 0, Wave::Sine, 200, 900, 0.2f, 0.3f, 2.f); make(Sfx::Dash, b);
     b.clear(); tone(b, 0, Wave::Sine, 200, 3000, 0.4f, 0.4f, 1.f, 0.002f, 0.05f, 25.f); tone(b, 0.0f, Wave::Tri, 3000, 200, 0.4f, 0.2f, 1.f); make(Sfx::Hyper, b);

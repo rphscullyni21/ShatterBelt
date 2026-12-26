@@ -122,6 +122,7 @@ struct SaveData {              // persists between runs
     unsigned bossesBeaten = 0;   // bitmask of BossKind, all runs
     long adsClosed = 0;          // pop-up ads shot closed, all runs
     long virusesDeleted = 0;     // virus packets shot down, all runs
+    unsigned cheatsFound = 0, cheatsOn = 0;   // bitmasks of Cheat
 };
 
 struct RunPerks {   // bought from the level-up pop-up, reset every run
@@ -296,7 +297,7 @@ struct Input {
 
 struct HighScore { std::string name; long score; int wave; };
 
-enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Scores, Settings, LevelUp, Controls, Guide, Replay, Chart, Event, Continue };
+enum class State { Title, Playing, Paused, GameOver, Hangar, Achievements, Scores, Settings, LevelUp, Controls, Guide, Replay, Chart, Event, Continue, Cheats };
 enum class Phase { Intro, Active, Clear, BossIntro, Quest };
 
 struct Options {
@@ -715,6 +716,22 @@ private:
     int m_firingPlayer = -1, m_scorer = 0;
     bool versus() const { return m_versus && m_nPlayers == 2 && !m_demo; }
     void drawVersusHud();
+    // cheats.cpp
+    std::string m_cheatBuf, m_cheatMsg;
+    char m_cheatLetter = 'A';
+    float m_cheatMsgT = 0.f;
+    bool m_cheatGood = false;
+    State m_cheatBack = State::Settings;
+    std::string cheatCode(int i) const;
+    bool cheat(Cheat c) const;
+    bool gameplayCheats() const;
+    void toggleCheat(int i);
+    void earnCheat(Ach a);
+    void openCheatEntry();
+    void submitCheat();
+    void cheatText(char32_t c);
+    void cheatKey(sf::Keyboard::Key k);
+    void drawCheatEntry();
     // a new backdrop every wave: random pixel planets, moons, a galaxy, a comet (drawScenery)
     unsigned m_bgSeed = 1;
     float m_bgT0 = -10.f, m_bgHue = 0.f;

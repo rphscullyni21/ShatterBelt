@@ -141,6 +141,22 @@ inline const BeastInfo BESTIARY[] = {
 };
 
 static_assert(std::size(BESTIARY) == 17, "one bestiary entry per boss");
+// Cheat codes (cheats.cpp). The codes themselves live (scrambled) in cheats.cpp, never in a menu.
+enum class Cheat { Rainbow, Paper, GodSpawn, NineLives, Bombs, Tiny, Cheese, Googly, COUNT };
+constexpr int CHEAT_COUNT = static_cast<int>(Cheat::COUNT);
+struct CheatInfo { const char* name; const char* desc; bool gameplay; int earnedBy; };   // earnedBy = achievement index, -1 = guess only
+inline const CheatInfo CHEATS[] = {
+    {"RAINBOW SHOTS", "EVERY SHOT IS A DIFFERENT COLOUR", false, 2},          // COMBO KING
+    {"PAPER ROCKS", "EVERY ROCK BREAKS IN ONE HIT", true, 6},                 // CHAIN REACTION
+    {"GOD SPAWN", "EVERY LIFE STARTS WITH 10 SECONDS OF GOD MODE", true, 7},  // UNTOUCHABLE
+    {"NINE LIVES", "START EVERY RUN WITH 9 LIVES", true, 15},                 // PANTHEON
+    {"INFINITE BOMBS", "BOMBS NEVER RUN OUT", true, 16},                      // BOSS COLLECTOR
+    {"SHRINK RAY", "A TINY SHIP WITH A TINY HITBOX", true, -1},
+    {"CHEESE BELT", "THE ROCKS ARE CHEESE NOW. DON'T ASK", false, -1},
+    {"GOOGLY EYES", "EVERY ROCK GETS GOOGLY EYES", false, -1},
+};
+static_assert(std::size(CHEATS) == CHEAT_COUNT, "one entry per cheat");
+
 // Cosmetic ship skins.
 enum class SkinStyle { Fighter, Original, Rock, Saucer, Hauler, Junker, Cruiser, Rocket };
 struct SkinInfo {

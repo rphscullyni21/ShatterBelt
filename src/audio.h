@@ -17,6 +17,7 @@ enum class Sfx {
     Overdrive, Warning, WaveClear, Select, Shield, Ufo, BossRoar, Wormhole,
     Quack, AdPop, Kaching, Heal,
     Virus, Error, Infected,
+    OneUp, GodMode,
     COUNT
 };
 
