@@ -493,11 +493,20 @@ shards), Echo Shot (every 6th shot is a big piercing bolt) and Bomb Pockets (+1 
   skips a boss; it drops you at the boss's door) and collect 120 shards and 1,500 points per wave skipped.
   At most two per run.
 - **2-player VERSUS** (PLAYERS on the title: 1, 2 CO-OP, 2 VERSUS): both pilots fly the same
-  rock field with their own lives and scores, and your shots hit the other ship (+2,500 a kill).
+  rock field with their own lives, scores, shields and armor, and your shots hit the other ship (+2,500 a kill).
   No bosses, detours, level-up pauses or continues. The last pilot flying wins; Y is a rematch.
 - **Boss themes**: every boss has its own chiptune theme, composed in code from a key, scale,
   tempo, chord loop, instruments and drum feel picked to suit it (the Baron gets a pompous
   march, the Starwhale something slow and sad, the Flying Dutchman a ghostly sea shanty).
+- **A new sky every wave**: each wave gets its own random backdrop (pixel planets, some ringed,
+  moons, a distant galaxy, the odd comet), drawn dim so it never looks like something to dodge.
+  Reduced Flash Mode leaves it out.
+- **God mode** flashes your ship through a palette of colours (gently in Reduced Flash Mode),
+  and both the 1UP and god mode have their own sounds now.
+- **Cheat codes**: Settings > CHEATS (from the title or the pause menu). The codes aren't written
+  down anywhere, here included. Some hard achievements hand you one; the rest you'll have to guess.
+  Cheats that change the gameplay switch off high scores and achievements while they're on.
+  There may also be one or two easter eggs. We're not saying where.
 - **Bestiary**: a second tab on the Achievements screen (left/right). Every boss you've beaten
   gets an entry with a jokey bit of lore; the rest stay as question marks.
 
