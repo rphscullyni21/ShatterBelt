@@ -97,23 +97,23 @@ void Game::submitCheat() {
             m_audio.play(Sfx::OneUp, 90.f);
             return;
         }
-    // easter eggs: a few guesses get a special answer
+    // easter eggs: a few guesses get a special answer (scrambled like the codes)
     struct Egg { const char* code; const char* reply; };
     static const Egg EGGS[] = {
-        {"KONAMI", "WRONG GAME, BUDDY."},
-        {"PASSWORD", "THAT'S YOUR ACTUAL PASSWORD, ISN'T IT? CHANGE IT."},
-        {"CHEAT", "THAT'S THE SPIRIT. STILL NO."},
-        {"CHEATS", "THAT'S THE SPIRIT. STILL NO."},
-        {"DEBBIE", "DEBBIE SAYS: TOUCH GRASS, DUMBASS."},
-        {"NICK", "THE BOSS OF ALL BOSSES. NO CHEAT, JUST RESPECT."},
-        {"KESSRA", "IT WAS A NICE PLANET. YOU WOULDN'T KNOW."},
-        {"HELP", "NO."},
-        {"ASTEROIDS", "NEVER HEARD OF IT. THIS IS SHATTERBELT."},
-        {"SNIVELTON", "LORD SNIVELTON WOULD LIKE TO FILE A COMPLAINT ABOUT THIS CODE."},
-        {"1234", "THE SAME COMBINATION AS MY LUGGAGE."},
+        {"\x11\x15\x14\x1b\x17\x13", "WRONG GAME, BUDDY."},
+        {"\x0a\x1b\x09\x09\x0d\x15\x08\x1e", "THAT'S YOUR ACTUAL PASSWORD, ISN'T IT? CHANGE IT."},
+        {"\x19\x12\x1f\x1b\x0e", "THAT'S THE SPIRIT. STILL NO."},
+        {"\x19\x12\x1f\x1b\x0e\x09", "THAT'S THE SPIRIT. STILL NO."},
+        {"\x1e\x1f\x18\x18\x13\x1f", "DEBBIE SAYS: TOUCH GRASS, DUMBASS."},
+        {"\x14\x13\x19\x11", "THE BOSS OF ALL BOSSES. NO CHEAT, JUST RESPECT."},
+        {"\x11\x1f\x09\x09\x08\x1b", "IT WAS A NICE PLANET. YOU WOULDN'T KNOW."},
+        {"\x12\x1f\x16\x0a", "NO."},
+        {"\x1b\x09\x0e\x1f\x08\x15\x13\x1e\x09", "NEVER HEARD OF IT. THIS IS SHATTERBELT."},
+        {"\x09\x14\x13\x0c\x1f\x16\x0e\x15\x14", "LORD SNIVELTON WOULD LIKE TO FILE A COMPLAINT ABOUT THIS CODE."},
+        {"\x6b\x68\x69\x6e", "THE SAME COMBINATION AS MY LUGGAGE."},
     };
     for (const auto& e : EGGS)
-        if (s == e.code) { m_cheatMsg = e.reply; m_cheatGood = false; m_cheatMsgT = 3.f; m_audio.play(Sfx::Quack, 80.f); return; }
+        if (s == decode(e.code)) { m_cheatMsg = e.reply; m_cheatGood = false; m_cheatMsgT = 3.f; m_audio.play(Sfx::Quack, 80.f); return; }
     m_cheatMsg = NOPE[irand(0, static_cast<int>(std::size(NOPE)) - 1)];
     m_cheatGood = false;
     m_cheatMsgT = 2.5f;

@@ -589,7 +589,7 @@ the autopilot, so saves and achievements count), `--screen settings|achievements
 `--event N` (open planet N's comic panel, 0 to 6; with `--quest 1` it picks the planet),
 `--screen chart` (with `--bot`, opens the star chart), `--ad N` (pop-up ad N appears at once, 0 to 17),
 `--ad-break` (every wave clear has an ad break), `--flee` (beaten bosses always run away), `--boss-hp F` (bosses start at fraction F of their health),
-`--ally N` (start with ally N: 0 Barnaby, 1 Byte, 2 Bertha, 3 Dr. Fizz), `--googly` (you'll see),
+`--ally N` (start with ally N: 0 Barnaby, 1 Byte, 2 Bertha, 3 Dr. Fizz), `--eyes` (a secret, you'll see),
 `--virus N` (start infected with virus N, 0 to 6), `--talk N` (trash talk 0 filthy, 1 clean, 2 off),
 `--difficulty N` (0 easy, 1 medium, 2 hard, 3 veteran), `--challenge` (every Arcade wave is a challenge
 stage), `--warp` (every Arcade wave hides a warp hole; with `--bot` the autopilot takes it),

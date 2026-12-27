@@ -85,7 +85,7 @@ int main(int argc, char** argv) {
         else if (!std::strcmp(a, "--ally")) opt.ally = argInt(next(), 0, 3, -1);
         else if (!std::strcmp(a, "--virus")) opt.virus = argInt(next(), 0, 99, -1);
         else if (!std::strcmp(a, "--talk")) opt.talk = argInt(next(), 0, 2, -1);
-        else if (!std::strcmp(a, "--googly")) opt.googly = true;
+        else if (!std::strcmp(a, "--eyes")) opt.googly = true;
         else if (!std::strcmp(a, "--dump-themes")) { const char* d = next(); return *d && dumpBossThemes(d) ? 0 : 1; }
         else if (!std::strcmp(a, "--challenge")) opt.challenge = true;
         else if (!std::strcmp(a, "--versus")) opt.versus = true;

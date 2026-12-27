@@ -360,7 +360,7 @@ void Game::drawBursts() {
 }
 
 // ======================================================================= googly eyes (secret)
-// Type GOOGLY on the title screen. Every rock gets a pair of eyes that watch your ship.
+// A secret code typed on the title screen. Every rock gets a pair of eyes that watch your ship.
 
 void Game::drawGoogly() {
     if (!m_googly) return;
@@ -385,11 +385,11 @@ void Game::titleCode(sf::Keyboard::Key k) {
     if (k < K::A || k > K::Z) { m_codeBuf.clear(); return; }
     m_codeBuf += static_cast<char>('A' + (static_cast<int>(k) - static_cast<int>(K::A)));
     if (m_codeBuf.size() > 8) m_codeBuf.erase(0, m_codeBuf.size() - 8);
-    if (m_codeBuf.size() >= 6 && m_codeBuf.substr(m_codeBuf.size() - 6) == "GOOGLY") {
+    if (m_codeBuf.size() >= 6 && m_codeBuf.substr(m_codeBuf.size() - 6) == cheatCode(static_cast<int>(Cheat::Googly))) {
         m_googly = !m_googly;
         m_save.cheatsFound |= 1u << static_cast<int>(Cheat::Googly);   // it shows up in Settings > CHEATS from now on
         m_codeBuf.clear();
-        m_toasts.push_back(m_googly ? "SECRET FOUND: GOOGLY EYES ON" : "GOOGLY EYES OFF");
+        m_toasts.push_back(m_googly ? "SECRET FOUND: EYES ON THE ROCKS" : "THE ROCKS STOP STARING");
         m_audio.play(Sfx::Quack, 90.f);
         writeSave();
     }
